@@ -1,0 +1,11 @@
+go 1.27.1
+
+use (
+	./cli/riftctl
+	./pkg/common
+	./services/bff
+	./services/gateway
+	./services/loadgen
+	./services/outbox-relay
+	./services/pdf-worker
+)

@@ -1,0 +1,28 @@
+# Go
+bin/
+dist/
+*.test
+*.out
+coverage.txt
+
+# OpenTofu / Terraform
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+infra/opentofu/local/.kube/
+
+# Frontend (Next.js static export)
+web/node_modules/
+web/.next/
+web/out/
+
+# Local Secrets & OS
+.env
+.env.*
+kubeconfig
+*.pem
+*.key
+.DS_Store
