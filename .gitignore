@@ -13,6 +13,7 @@ coverage.txt
 *.tfvars
 !*.tfvars.example
 infra/opentofu/local/.kube/
+infra/opentofu/local/cluster/.generated/
 
 # Frontend (Next.js static export)
 web/node_modules/
