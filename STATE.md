@@ -1,13 +1,13 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 0 / Phase 1
-- **Active Ticket:** `RP-005` (next: `RP-101`, then `RP-001`)
+- **Active Ticket:** `RP-101` (next: `RP-001`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
 | Ticket | Date | Verification Output | Notes / Metrics |
 | :--- | :--- | :--- | :--- |
-| *(none yet)* | — | — | — |
+| `RP-005` | 2026-12-10 | `make proto` x2 + `git diff --exit-code` pass | `buf lint` clean; Go in `gen/go/`, Python in `workers/extractor/src/gen/` |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `TBD`

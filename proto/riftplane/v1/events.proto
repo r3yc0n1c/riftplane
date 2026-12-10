@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package riftplane.v1;
+
+option go_package = "github.com/r3yc0n1c/riftplane/gen/go/riftplane/v1;riftplanev1";
+
+import "riftplane/v1/ingest.proto";
+
+message DocumentIngestedEvent {
+  string doc_id = 1;
+  string tenant_id = 2;
+  DocType doc_type = 3;
+  string s3_uri = 4;
+  string sha256 = 5;
+  int32 attempt_epoch = 6;
+  string assigned_lane = 7;
+  string traceparent = 8;
+}
+
+message DocumentValidatedEvent {
+  string doc_id = 1;
+  string tenant_id = 2;
+  DocType doc_type = 3;
+  string status = 4;
+  string s3_uri = 5;
+  int32 attempt_epoch = 6;
+  string traceparent = 7;
+}
+
+message DocumentDLQEvent {
+  string doc_id = 1;
+  string tenant_id = 2;
+  string error_code = 3;
+  string error_message = 4;
+  string s3_uri = 5;
+  int32 attempt_epoch = 6;
+  string traceparent = 7;
+}
