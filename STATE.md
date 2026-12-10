@@ -1,13 +1,14 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 0 / Phase 1
-- **Active Ticket:** `RP-101` (next: `RP-001`)
+- **Active Ticket:** `RP-001` (next: `RP-002`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
 | Ticket | Date | Verification Output | Notes / Metrics |
 | :--- | :--- | :--- | :--- |
 | `RP-005` | 2026-12-10 | `make proto` x2 + `git diff --exit-code` pass | `buf lint` clean; Go in `gen/go/`, Python in `workers/extractor/src/gen/` |
+| `RP-101` | 2026-12-10 | `go test -race -v ./internal/aimd/...` (8/8 passed) | `internal/aimd/limiter.go`: Vegas AIMD (`min=4`, `init=16`, `max=128`, 30s `rttMin` decay, EMA `0.2`, per-tenant caps) |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `TBD`
