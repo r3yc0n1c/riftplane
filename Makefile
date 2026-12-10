@@ -1,4 +1,4 @@
-.PHONY: proto lint test-unit test-integration migrate-up migrate-down cluster-ram
+.PHONY: proto lint test-unit test-integration migrate-up migrate-down cluster-ram stop-all
 
 GO_TEST_FLAGS := -race -count=1
 
@@ -23,3 +23,9 @@ migrate-down:
 
 cluster-ram:
 	docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}" $$(docker ps --filter "name=k3d-riftplane" -q)
+
+stop-all:
+	@if command -v k3d >/dev/null 2>&1 && k3d cluster list riftplane >/dev/null 2>&1; then \
+		k3d cluster stop riftplane; \
+	fi
+	@docker ps -q --filter "name=riftplane" | xargs -r docker stop
