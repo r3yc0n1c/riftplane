@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package riftplane.v1;
+
+option go_package = "github.com/r3yc0n1c/riftplane/gen/go/riftplane/v1;riftplanev1";
+
+enum DocType {
+  DOC_TYPE_AUTO = 0;
+  DOC_TYPE_GST_INVOICE = 1;
+  DOC_TYPE_DISCOM_BILL = 2;
+}
+
+message DocumentMetadata {
+  string tenant_id = 1;
+  string idempotency_key = 2;
+  DocType doc_type = 3;
+  string filename = 4;
+  int64 content_length_bytes = 5;
+}
+
+message IngestDocumentRequest {
+  oneof payload {
+    DocumentMetadata metadata = 1;
+    bytes chunk = 2;
+  }
+}
+
+message IngestDocumentResponse {
+  string doc_id = 1;
+  string status = 2;
+  bool deduplicated = 3;
+  string canonical_doc_id = 4;
+  string assigned_lane = 5;
+}
+
+service IngestionService {
+  rpc IngestDocument(stream IngestDocumentRequest) returns (IngestDocumentResponse);
+}
