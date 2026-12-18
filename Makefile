@@ -1,4 +1,4 @@
-.PHONY: proto lint test-unit test-integration migrate-up migrate-down cluster-ram stop-all
+.PHONY: proto lint test-unit test-integration migrate-up migrate-down cluster-ram stop-all port-forward
 
 GO_TEST_FLAGS := -race -count=1
 
@@ -29,3 +29,10 @@ stop-all:
 		k3d cluster stop riftplane; \
 	fi
 	@docker ps -q --filter "name=riftplane" | xargs -r docker stop
+
+port-forward:
+	@echo "Port-forwarding Postgres (5432), MinIO (9000/9001), Redpanda (9092)..."
+	@kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/postgres 5432:5432 & \
+	kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/minio 9000:9000 9001:9001 & \
+	kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/redpanda 9092:9092 & \
+	wait
