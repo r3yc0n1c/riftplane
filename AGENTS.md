@@ -5,7 +5,9 @@ You are implementing **RiftPlane**, a backpressure-aware distributed PDF invoice
 ## Source of Truth (Read Selectively)
 - `SPEC.md`: Frozen technical specification (schemas, AIMD math, Protobuf, SLOs, invariants).
 - `GLOSSARY.md`: Canonical domain and system terminology.
-- `docs/`: Architecture Decision Records (`001` through `005`).
+- `docs/adr/`: Architecture Decision Records (`001` through `005`).
+- `docs/plans/`: Phase implementation notes.
+- `docs/rca/`: Concise root-cause analysis cards (`NNN-slug.md`).
 - `BACKLOG.md`: Master dependency-ordered ticket list (Phases 0–6).
 - `STATE.md`: Current progress, completed tickets, and measured runtime numbers.
 
@@ -21,6 +23,7 @@ You are implementing **RiftPlane**, a backpressure-aware distributed PDF invoice
 - **RAM Budget:** Local cluster + all services must fit within 8–10 GB RAM with 0 GPU. Avoid JVM dependencies anywhere.
 - **Deterministic Tests:** Inject a `Clock` interface for all time-dependent Go logic (no `time.Sleep` in unit tests). Use Testcontainers for PostgreSQL, MinIO, and Redpanda integration tests.
 - **SLO Boundary:** Business/math validation failures (`NEEDS_REVIEW`) are successful pipeline executions, never `5xx` errors or SLO burn events.
+- **RCA Documentation:** When resolving a non-trivial infrastructure, concurrency, or distributed-systems bug, record a concise RCA card in `docs/rca/NNN-slug.md`.
 
 ## Mandatory `/tdd` Execution Loop
 For every ticket:
