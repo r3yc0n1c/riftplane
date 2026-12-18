@@ -1,1 +1,49 @@
 environment: default
+
+postgres:
+  image: postgres:16-alpine
+  user: riftplane
+  password: riftplane
+  database: riftplane
+  storageSize: 2Gi
+  sharedBuffers: 256MB
+  maxConnections: "100"
+  walLevel: logical
+  resources:
+    requests:
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+minio:
+  image: cgr.dev/chainguard/minio:latest
+  mcImage: cgr.dev/chainguard/minio-client:latest
+  rootUser: riftplane
+  rootPassword: riftplane123
+  bucket: riftplane-raw
+  storageSize: 2Gi
+  resources:
+    requests:
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+redpanda:
+  image: docker.redpanda.com/redpandadata/redpanda:v24.2.11
+  memory: 1G
+  smp: "1"
+  storageSize: 2Gi
+  resources:
+    requests:
+      memory: 512Mi
+    limits:
+      memory: 1280Mi
+  topics:
+    - name: docs.ingested.fast
+      partitions: 6
+    - name: docs.ingested.ocr
+      partitions: 6
+    - name: docs.validated
+      partitions: 6
+    - name: docs.dlq
+      partitions: 3
