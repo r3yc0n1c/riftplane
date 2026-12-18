@@ -1,0 +1,6 @@
+# Local Tofu / Terraform state and kubeconfig
+**/.terraform/
+**/.terraform.lock.hcl
+**/*.tfstate
+**/*.tfstate.*
+**/.kubeconfig
