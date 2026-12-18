@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: riftplane-meta
+  namespace: {{ .Release.Namespace }}
+data:
+  environment: {{ .Values.environment | quote }}
+  chartVersion: {{ .Chart.Version | quote }}
