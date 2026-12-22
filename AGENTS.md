@@ -33,3 +33,8 @@ For every ticket:
 4. Refactor without changing behavior while keeping tests green.
 5. Repeat until all acceptance tests pass, then run `go test -race ./...` (or `pytest` for Python) and linters.
 6. Update `STATE.md` (mark ticket done, record commit/verification output, note any empirical metrics) and **stop** for human review.
+
+## Code Navigation
+- When `.codegraph/` exists, call `codegraph_explore` first to locate symbols, callers, and implementations instead of using `read_file` or `grep` to browse.
+- Only call `read_file` with narrow `StartLine`/`EndLine` ranges for exact edits not already returned by `codegraph_explore`.
+- Do not spawn subagents for codebase exploration when `codegraph_explore` can answer directly.
