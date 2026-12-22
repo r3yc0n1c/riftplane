@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 0 / Phase 1
-- **Active Ticket:** `none` (completed: `RP-105`)
+- **Active Ticket:** `none` (completed: `RP-106`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -17,15 +17,16 @@
 | `RP-103` | 2026-12-22 | `go test -race -v ./internal/outbox/...` (6/6 passed, 13s) | `internal/outbox/writer.go`: `Store.CommitIngestedDocument` + `CheckIdempotency` (Tier-1 `ON CONFLICT DO NOTHING` + re-select, Tier-2 `(tenant_id, sha256)` dedup, `LanePoisonEncrypted` quarantine, W3C `traceparent` in `outbox_events.trace_context`) |
 | `RP-104` | 2026-12-22 | `go test -race -v ./cmd/gateway/...` (4/4 passed) | `cmd/gateway/server.go` + `main.go` + `server_test.go`: `IngestDocument` strict order (metadata validation -> AIMD pre-body shedding w/ `retry-after-ms` trailer -> Tier-1 pre-upload check -> `io.Pipe()` streaming to `ClaimCheckUploader` -> `outbox.Store` commit + classified AIMD release), `grpc.health.v1`, `MaxRecvMsgSize=4 MiB`, graceful `SIGTERM`/`SIGINT` shutdown |
 | `RP-105` | 2026-12-22 | `go test -race -count=1 ./...` (39/39 passed in 7 packages) | `internal/telemetry/metrics.go` + `metrics_test.go` (6 Prometheus families, buckets, documented `code` labels); `internal/aimd/limiter.go` (`RTTGradient()`); `cmd/gateway/http.go` + `server.go` + `main.go` + `http_test.go` + `server_test.go` + `integration_test.go` (shared metrics hooks on gRPC + HTTP `POST /v1/documents`, `/healthz`, `/readyz`, `/metrics`, live Testcontainers Postgres 16 + MinIO e2e) |
+| `RP-106` | 2026-12-23 | `go test -race -count=1 ./...` (40/40 passed in 7 packages); `./tools/loadtest/run_phase1_proof.sh` (live `k3d`): `accepted=5863`, `shed_429=1916`, `unexpected_errors=0`, `DB rows=5863`, `restarts=0`, `peak_rss_mib=77.15` | `Dockerfile.gateway`, `deploy/helm/riftplane/templates/gateway.yaml` (`256Mi`/`500m`, `GOMEMLIMIT=200MiB`), `internal/storage/claimcheck.go` (`PartSize: 5 MiB`, `NumThreads: 1`), `internal/aimd/limiter_test.go` (`TestRecoveryFromMinLimit`), `cmd/gateway/main.go` (`collectors.NewProcessCollector`), `tools/loadtest/phase1_burst.js` (`summaryTrendStats` + `p(99)`) + `run_phase1_proof.sh` (`process_resident_memory_bytes`, `--user`). |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
 - Baseline + Argo CD (`RP-002`) RAM: `~2.26 GiB` (`server-0`: 1.151 GiB, `agent-0`: 519.8 MiB, `agent-1`: 575.7 MiB, `serverlb`: 10.55 MiB)
 - Baseline + Argo CD + Stateful Core (`RP-003`) RAM: `~2.71 GiB` (`server-0`: 1.443 GiB, `agent-0`: 676.3 MiB, `agent-1`: 583.8 MiB, `serverlb`: 10.56 MiB)
-- Full local stack RAM (Phase 0–1): `TBD`
-- Observed Gateway $RTT_{\min}$ (local MinIO + Postgres): `TBD`
-- Tuned AIMD `min_limit` / `max_limit`: `4 / 128 (initial default)`
-- Peak Gateway RSS under 10x burst: `TBD`
+- Full local stack RAM (Phase 0–1): `~2.92 GiB` (`server-0`: 1.244 GiB, `agent-0`: 1.094 GiB, `agent-1`: 552.6 MiB, `serverlb`: 24.58 MiB)
+- Observed Gateway $RTT_{\min}$ (local MinIO + Postgres): `~70.44 ms avg / 140.25 ms p95 under burst (summaryTrendStats p(99) added after run)`
+- Tuned AIMD `min_limit` / `max_limit`: `4 / 128 (observed 16->7 warmup, 4->5->6->12->13->10->9->11 spike, 4 cooldown)`
+- Peak Gateway RSS under 10x burst: `77.15 MiB (process_resident_memory_bytes; 0 OOMKills, restarts=0, limit 256Mi)`
 
 ## Open Escalations (Bring Back to Architect Chat)
 - *(Log any spec contradiction, failing invariant, or architecture question here before editing SPEC.md.)*

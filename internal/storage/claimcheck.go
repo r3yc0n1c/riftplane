@@ -121,6 +121,8 @@ func (u *ClaimCheckUploader) Upload(ctx context.Context, tenantID, docID string,
 
 	info, err := u.client.PutObject(ctx, u.bucket, key, tee, -1, minio.PutObjectOptions{
 		ContentType: "application/pdf",
+		PartSize:    5 * 1024 * 1024, // S3 minimum; default 16 MiB OOMKills 256 MiB gateway under burst
+		NumThreads:  1,
 	})
 	if err != nil {
 		if errors.Is(err, ErrPayloadTooLarge) {

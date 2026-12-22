@@ -25,3 +25,18 @@ redpanda:
       memory: 512Mi
     limits:
       memory: 1280Mi
+
+gateway:
+  replicas: 1
+  image:
+    repository: riftplane/gateway
+    tag: local
+    pullPolicy: Never
+  gomemlimit: 200MiB
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
