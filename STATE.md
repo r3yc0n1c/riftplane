@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 2
-- **Active Ticket:** `none` (completed: `RP-201`)
+- **Active Ticket:** `none` (completed: `RP-202`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -19,6 +19,7 @@
 | `RP-105` | 2026-12-22 | `go test -race -count=1 ./...` (39/39 passed in 7 packages) | `internal/telemetry/metrics.go` + `metrics_test.go` (6 Prometheus families, buckets, documented `code` labels); `internal/aimd/limiter.go` (`RTTGradient()`); `cmd/gateway/http.go` + `server.go` + `main.go` + `http_test.go` + `server_test.go` + `integration_test.go` (shared metrics hooks on gRPC + HTTP `POST /v1/documents`, `/healthz`, `/readyz`, `/metrics`, live Testcontainers Postgres 16 + MinIO e2e) |
 | `RP-106` | 2026-12-23 | `go test -race -count=1 ./...` (40/40 passed in 7 packages); `./tools/loadtest/run_phase1_proof.sh` (live `k3d`): `accepted=5863`, `shed_429=1916`, `unexpected_errors=0`, `DB rows=5863`, `restarts=0`, `peak_rss_mib=77.15` | `Dockerfile.gateway`, `deploy/helm/riftplane/templates/gateway.yaml` (`256Mi`/`500m`, `GOMEMLIMIT=200MiB`), `internal/storage/claimcheck.go` (`PartSize: 5 MiB`, `NumThreads: 1`), `internal/aimd/limiter_test.go` (`TestRecoveryFromMinLimit`), `cmd/gateway/main.go` (`collectors.NewProcessCollector`), `tools/loadtest/phase1_burst.js` (`summaryTrendStats` + `p(99)`) + `run_phase1_proof.sh` (`process_resident_memory_bytes`, `--user`). |
 | `RP-201` | 2026-12-23 | `go test -race -count=3 -run TestRelay_ListenWakeup ./internal/outbox/...` (3/3 passed, 22s); `go test -race -count=1 ./internal/outbox/... ./cmd/relay/...` (10/10 passed, 37s) | `internal/outbox/relay.go` (`NewKgoProducer` idempotent/`acks=all`/zstd, `LISTEN outbox_wakeup` + 250ms fallback, `Clock`, `FOR UPDATE SKIP LOCKED LIMIT 100`, `ProduceSync`, rollback + exp backoff, `context.WithoutCancel` graceful drain), `cmd/relay/main.go` (`SIGTERM`/`SIGINT`, `/healthz`, `/readyz`), `Dockerfile.relay` (distroless, `GOMEMLIMIT=96MiB`), `internal/outbox/relay_test.go` (`kgo.ConsumePartitions`, `< 1s` publish latency, `< 3s` e2e receipt with `10s` fallback) |
+| `RP-202` | 2026-12-23 | `go test -race -count=1 ./internal/outbox/... ./cmd/relay/...` (13/13 passed, 43s) | `internal/outbox/cleaner.go` (bounded `LIMIT 1000` retention cleaner, default `24h`, skips `published_at IS NULL`), `internal/outbox/metrics.go` (`RelayMetrics`: 5 Prometheus families), `internal/outbox/relay.go` (`WithRelayMetrics`, `SampleLag`, batch duration/counter hooks), `cmd/relay/main.go` (`/metrics`, cleaner goroutine), `internal/outbox/cleaner_test.go`, `cmd/relay/metrics_test.go` |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
