@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 0 / Phase 1
-- **Active Ticket:** `none` (completed: `RP-104`)
+- **Active Ticket:** `none` (completed: `RP-105`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -16,6 +16,7 @@
 | `RP-102` | 2026-12-19 | `go test -race -v ./internal/storage/...` (6/6 passed); `BenchmarkUpload_20MiB` `~530 MiB/op` | `internal/storage/claimcheck.go` (`ClaimCheckUploader`, `io.TeeReader`, 25 MiB cap, 128 KiB PDF inspector); `minio-go/v7` `PutObject(-1)` buffers parts in-memory (>2 MiB/op gate) |
 | `RP-103` | 2026-12-22 | `go test -race -v ./internal/outbox/...` (6/6 passed, 13s) | `internal/outbox/writer.go`: `Store.CommitIngestedDocument` + `CheckIdempotency` (Tier-1 `ON CONFLICT DO NOTHING` + re-select, Tier-2 `(tenant_id, sha256)` dedup, `LanePoisonEncrypted` quarantine, W3C `traceparent` in `outbox_events.trace_context`) |
 | `RP-104` | 2026-12-22 | `go test -race -v ./cmd/gateway/...` (4/4 passed) | `cmd/gateway/server.go` + `main.go` + `server_test.go`: `IngestDocument` strict order (metadata validation -> AIMD pre-body shedding w/ `retry-after-ms` trailer -> Tier-1 pre-upload check -> `io.Pipe()` streaming to `ClaimCheckUploader` -> `outbox.Store` commit + classified AIMD release), `grpc.health.v1`, `MaxRecvMsgSize=4 MiB`, graceful `SIGTERM`/`SIGINT` shutdown |
+| `RP-105` | 2026-12-22 | `go test -race -count=1 ./...` (39/39 passed in 7 packages) | `internal/telemetry/metrics.go` + `metrics_test.go` (6 Prometheus families, buckets, documented `code` labels); `internal/aimd/limiter.go` (`RTTGradient()`); `cmd/gateway/http.go` + `server.go` + `main.go` + `http_test.go` + `server_test.go` + `integration_test.go` (shared metrics hooks on gRPC + HTTP `POST /v1/documents`, `/healthz`, `/readyz`, `/metrics`, live Testcontainers Postgres 16 + MinIO e2e) |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)

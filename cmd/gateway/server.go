@@ -12,6 +12,7 @@ import (
 	"github.com/r3yc0n1c/riftplane/internal/aimd"
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
 	"github.com/r3yc0n1c/riftplane/internal/storage"
+	"github.com/r3yc0n1c/riftplane/internal/telemetry"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/health"
@@ -43,7 +44,33 @@ type Server struct {
 	limiter  *aimd.Limiter
 	uploader Uploader
 	store    DocumentStore
+	metrics  *telemetry.Metrics
 	now      func() time.Time
+}
+
+// SetMetrics attaches a Prometheus collector set shared across gRPC and HTTP paths.
+func (s *Server) SetMetrics(m *telemetry.Metrics) {
+	s.metrics = m
+}
+
+func (s *Server) updateAIMDGauges() {
+	if s.metrics != nil {
+		s.metrics.SetAIMDStats(s.limiter.Limit(), s.limiter.Inflight(), s.limiter.RTTGradient())
+	}
+}
+
+func (s *Server) recordRequest(tenant, lane, code string, start time.Time) {
+	if s.metrics != nil {
+		s.metrics.RecordRequest(tenant, lane, code, time.Since(start))
+	}
+}
+
+func (s *Server) recordShed(tenant, reason, code string, start time.Time) {
+	if s.metrics != nil {
+		s.metrics.RecordShed(tenant, reason)
+		s.metrics.RecordRequest(tenant, "none", code, time.Since(start))
+		s.updateAIMDGauges()
+	}
 }
 
 // NewServer creates a gateway IngestionServiceServer.
@@ -75,6 +102,7 @@ type uploadOutcome struct {
 
 // IngestDocument enforces strict admission, deduplication, streaming upload, and transactional commit order.
 func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.IngestDocumentRequest, riftplanev1.IngestDocumentResponse]) error {
+	start := time.Now()
 	ctx := stream.Context()
 
 	// 1. Read Frame 1 (DocumentMetadata) and validate required identity fields.
@@ -93,18 +121,22 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 	// 2. Acquire AIMD slot BEFORE reading any binary chunk frames.
 	release, retryAfter, ok := s.limiter.Acquire(tenantID)
 	if !ok {
+		s.recordShed(tenantID, "limit", codes.ResourceExhausted.String(), start)
 		stream.SetTrailer(metadata.Pairs(retryAfterKey, strconv.FormatInt(retryAfter.Milliseconds(), 10)))
 		return status.Error(codes.ResourceExhausted, "server busy; retry after backoff")
 	}
 	var releaseErr error
 	defer func() {
 		release(releaseErr)
+		s.updateAIMDGauges()
 	}()
+	s.updateAIMDGauges()
 
 	// 3. Tier-1 idempotency check BEFORE opening a MinIO upload stream.
 	rec, found, err := s.store.CheckIdempotency(ctx, tenantID, idempotencyKey)
 	if err != nil {
 		releaseErr = err
+		s.recordRequest(tenantID, "none", codes.Internal.String(), start)
 		return status.Errorf(codes.Internal, "check idempotency: %v", err)
 	}
 	if found {
@@ -112,6 +144,7 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 		if rec.CanonicalDocID != nil {
 			canonical = rec.CanonicalDocID.String()
 		}
+		s.recordRequest(tenantID, "skipped", codes.OK.String(), start)
 		return stream.SendAndClose(&riftplanev1.IngestDocumentResponse{
 			DocId:          rec.DocID.String(),
 			Status:         rec.Status,
@@ -166,16 +199,21 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 	outcome := <-outcomeCh
 	if outcome.err != nil {
 		if errors.Is(outcome.err, storage.ErrNotPDF) || errors.Is(outcome.err, storage.ErrPayloadTooLarge) {
+			s.recordRequest(tenantID, "none", codes.InvalidArgument.String(), start)
 			return status.Errorf(codes.InvalidArgument, "invalid PDF upload: %v", outcome.err)
 		}
 		if ctx.Err() != nil {
-			return status.FromContextError(ctx.Err()).Err()
+			st := status.FromContextError(ctx.Err())
+			s.recordRequest(tenantID, "none", st.Code().String(), start)
+			return st.Err()
 		}
 		releaseErr = outcome.err
+		s.recordRequest(tenantID, "none", codes.Internal.String(), start)
 		return status.Errorf(codes.Internal, "upload failed: %v", outcome.err)
 	}
 	if streamErr != nil {
 		releaseErr = streamErr
+		s.recordRequest(tenantID, "none", codes.Internal.String(), start)
 		return status.Errorf(codes.Internal, "stream write failed: %v", streamErr)
 	}
 
@@ -191,6 +229,7 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 	})
 	if err != nil {
 		releaseErr = err
+		s.recordRequest(tenantID, "none", codes.Internal.String(), start)
 		return status.Errorf(codes.Internal, "commit document: %v", err)
 	}
 
@@ -198,6 +237,7 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 	if res.CanonicalDocID != nil {
 		canonical = res.CanonicalDocID.String()
 	}
+	s.recordRequest(tenantID, res.AssignedLane, codes.OK.String(), start)
 	return stream.SendAndClose(&riftplanev1.IngestDocumentResponse{
 		DocId:          res.DocID.String(),
 		Status:         res.Status,
