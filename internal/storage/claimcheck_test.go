@@ -85,7 +85,7 @@ func TestUpload_DigitalPDF(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetObject: %v", err)
 	}
-	defer obj.Close()
+	defer func() { _ = obj.Close() }()
 
 	gotBytes, err := io.ReadAll(obj)
 	if err != nil {
