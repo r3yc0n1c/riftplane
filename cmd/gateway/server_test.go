@@ -7,15 +7,20 @@ import (
 	"encoding/hex"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	riftplanev1 "github.com/r3yc0n1c/riftplane/gen/go/riftplane/v1"
 	"github.com/r3yc0n1c/riftplane/internal/aimd"
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
 	"github.com/r3yc0n1c/riftplane/internal/storage"
+	"github.com/r3yc0n1c/riftplane/internal/telemetry"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -377,5 +382,125 @@ func TestIngestDocument_AbortedClientStream(t *testing.T) {
 	}
 	if commitCalls.Load() != 0 {
 		t.Fatalf("commitCalls = %d, want 0", commitCalls.Load())
+	}
+}
+
+func TestIngestDocument_RecordsMetricsOnHappyPath(t *testing.T) {
+	uploader := &mockUploader{
+		fn: func(_ context.Context, tenantID, id string, _ time.Time, r io.Reader) (storage.UploadResult, error) {
+			n, _ := io.Copy(io.Discard, r)
+			return storage.UploadResult{
+				S3URI:     "s3://riftplane-raw/" + tenantID + "/2026-12/" + id + ".pdf",
+				SHA256:    strings.Repeat("b", 64),
+				SizeBytes: n,
+				Lane:      storage.LaneFast,
+			}, nil
+		},
+	}
+	store := &mockStore{
+		checkFn: func(context.Context, string, string) (outbox.IdempotencyRecord, bool, error) {
+			return outbox.IdempotencyRecord{}, false, nil
+		},
+		commitFn: func(_ context.Context, req outbox.IngestRequest) (outbox.IngestResult, error) {
+			return outbox.IngestResult{DocID: req.DocID, Status: "INGESTED", AssignedLane: "fast"}, nil
+		},
+	}
+
+	metrics := telemetry.NewMetrics(prometheus.NewRegistry())
+	srv := NewServer(aimd.NewLimiter(), uploader, store)
+	srv.SetMetrics(metrics)
+	client, cleanup := startTestServer(t, srv)
+	defer cleanup()
+
+	stream, err := client.IngestDocument(context.Background())
+	if err != nil {
+		t.Fatalf("IngestDocument: %v", err)
+	}
+	if err := stream.Send(&riftplanev1.IngestDocumentRequest{
+		Payload: &riftplanev1.IngestDocumentRequest_Metadata{
+			Metadata: &riftplanev1.DocumentMetadata{
+				TenantId:       "tenant-grpc",
+				IdempotencyKey: "key-metrics-1",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("send metadata: %v", err)
+	}
+	if err := stream.Send(&riftplanev1.IngestDocumentRequest{
+		Payload: &riftplanev1.IngestDocumentRequest_Chunk{
+			Chunk: []byte("%PDF-1.7 grpc"),
+		},
+	}); err != nil {
+		t.Fatalf("send chunk: %v", err)
+	}
+	if _, err := stream.CloseAndRecv(); err != nil {
+		t.Fatalf("CloseAndRecv: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+
+	want := []string{
+		`riftplane_gateway_requests_total{code="OK",lane="fast",tenant="tenant-grpc"} 1`,
+		`riftplane_gateway_request_duration_seconds_count 1`,
+		`riftplane_aimd_limit `,
+		`riftplane_aimd_inflight 0`,
+		`riftplane_aimd_rtt_gradient `,
+	}
+	for _, s := range want {
+		if !strings.Contains(body, s) {
+			t.Errorf("missing %q in /metrics:\n%s", s, body)
+		}
+	}
+}
+
+func TestIngestDocument_RecordsMetricsOnShed(t *testing.T) {
+	limiter := aimd.NewLimiter()
+	limiter.SetTenantCap("tenant-shed", 1)
+	release, _, ok := limiter.Acquire("tenant-shed")
+	if !ok {
+		t.Fatal("expected initial acquire to succeed")
+	}
+	defer release(nil)
+
+	metrics := telemetry.NewMetrics(prometheus.NewRegistry())
+	srv := NewServer(limiter, &mockUploader{}, &mockStore{})
+	srv.SetMetrics(metrics)
+	client, cleanup := startTestServer(t, srv)
+	defer cleanup()
+
+	stream, err := client.IngestDocument(context.Background())
+	if err != nil {
+		t.Fatalf("IngestDocument: %v", err)
+	}
+	if err := stream.Send(&riftplanev1.IngestDocumentRequest{
+		Payload: &riftplanev1.IngestDocumentRequest_Metadata{
+			Metadata: &riftplanev1.DocumentMetadata{
+				TenantId:       "tenant-shed",
+				IdempotencyKey: "key-metrics-shed",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("send metadata: %v", err)
+	}
+	_, err = stream.CloseAndRecv()
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("expected ResourceExhausted, got %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+
+	want := []string{
+		`riftplane_aimd_shed_total{reason="limit",tenant="tenant-shed"} 1`,
+		`riftplane_gateway_requests_total{code="ResourceExhausted",lane="none",tenant="tenant-shed"} 1`,
+		`riftplane_gateway_request_duration_seconds_count 1`,
+	}
+	for _, s := range want {
+		if !strings.Contains(body, s) {
+			t.Errorf("missing %q in /metrics:\n%s", s, body)
+		}
 	}
 }

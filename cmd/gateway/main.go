@@ -2,18 +2,24 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/r3yc0n1c/riftplane/internal/aimd"
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
 	"github.com/r3yc0n1c/riftplane/internal/storage"
+	"github.com/r3yc0n1c/riftplane/internal/telemetry"
 )
 
 func envOr(key, fallback string) string {
@@ -28,6 +34,7 @@ func main() {
 	defer stop()
 
 	listenAddr := envOr("GRPC_ADDR", ":50051")
+	httpAddr := envOr("HTTP_ADDR", ":8080")
 	pgDSN := envOr("DATABASE_URL", "postgres://riftplane:riftplane@localhost:5432/riftplane?sslmode=disable")
 	minioEndpoint := envOr("MINIO_ENDPOINT", "localhost:9000")
 	minioAccessKey := envOr("MINIO_ACCESS_KEY", "minioadmin")
@@ -52,7 +59,32 @@ func main() {
 	limiter := aimd.NewLimiter()
 	uploader := storage.NewClaimCheckUploader(mc, minioBucket)
 	store := outbox.NewStore(pool)
-	gs := NewGRPCServer(NewServer(limiter, uploader, store))
+	srv := NewServer(limiter, uploader, store)
+	gs := NewGRPCServer(srv)
+
+	metrics := telemetry.NewMetrics(prometheus.NewRegistry())
+	srv.SetMetrics(metrics)
+	readyCheck := func(rctx context.Context) error {
+		if err := pool.Ping(rctx); err != nil {
+			return fmt.Errorf("postgres: %w", err)
+		}
+		exists, err := mc.BucketExists(rctx, minioBucket)
+		if err != nil {
+			return fmt.Errorf("minio: %w", err)
+		}
+		if !exists {
+			return fmt.Errorf("minio: bucket %s not found", minioBucket)
+		}
+		return nil
+	}
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	httpSrv := &http.Server{
+		Addr:      httpAddr,
+		Handler:   NewHTTPHandler(srv, metrics, readyCheck),
+		Protocols: &protocols,
+	}
 
 	lis, err := net.Listen("tcp", listenAddr)
 	if err != nil {
@@ -60,8 +92,18 @@ func main() {
 	}
 
 	go func() {
+		log.Printf("riftplane http/2 gateway listening on %s", httpAddr)
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("http serve: %v", err)
+		}
+	}()
+
+	go func() {
 		<-ctx.Done()
-		log.Println("shutting down gRPC gateway gracefully...")
+		log.Println("shutting down gateway gracefully...")
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutCtx)
 		gs.GracefulStop()
 	}()
 

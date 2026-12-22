@@ -78,6 +78,16 @@ func (l *Limiter) Inflight() int {
 	return l.inflight
 }
 
+// RTTGradient returns the current rtt_min / rtt_curr ratio (0 before the first sample).
+func (l *Limiter) RTTGradient() float64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.rttCurr <= 0 {
+		return 0
+	}
+	return l.rttMin / l.rttCurr
+}
+
 // SetTenantCap sets a per-tenant concurrency cap. A cap <= 0 removes the override.
 func (l *Limiter) SetTenantCap(tenantID string, max int) {
 	l.mu.Lock()
