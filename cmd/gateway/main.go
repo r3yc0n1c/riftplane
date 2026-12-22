@@ -16,6 +16,7 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/r3yc0n1c/riftplane/internal/aimd"
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
 	"github.com/r3yc0n1c/riftplane/internal/storage"
@@ -62,7 +63,9 @@ func main() {
 	srv := NewServer(limiter, uploader, store)
 	gs := NewGRPCServer(srv)
 
-	metrics := telemetry.NewMetrics(prometheus.NewRegistry())
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	metrics := telemetry.NewMetrics(reg)
 	srv.SetMetrics(metrics)
 	readyCheck := func(rctx context.Context) error {
 		if err := pool.Ping(rctx); err != nil {

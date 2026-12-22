@@ -47,3 +47,18 @@ redpanda:
       partitions: 6
     - name: docs.dlq
       partitions: 3
+
+gateway:
+  replicas: 1
+  image:
+    repository: riftplane/gateway
+    tag: local
+    pullPolicy: IfNotPresent
+  gomemlimit: 200MiB
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
