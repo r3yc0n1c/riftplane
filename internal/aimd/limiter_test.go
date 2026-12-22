@@ -310,3 +310,50 @@ func TestConcurrencyRace(t *testing.T) {
 		t.Fatalf("final Inflight() = %d, want 0", got)
 	}
 }
+
+func TestRecoveryFromMinLimit(t *testing.T) {
+	clk := &fakeClock{now: time.Unix(1000, 0)}
+	l := aimd.NewLimiter(aimd.WithClock(clk))
+
+	// Establish baseline rttMin = 10ms, then spike to drive limit down to min_limit = 4.
+	rel, _, ok := l.Acquire("tenant-a")
+	if !ok {
+		t.Fatal("Acquire failed")
+	}
+	clk.Advance(10 * time.Millisecond)
+	rel(nil)
+
+	for i := 0; i < 10; i++ {
+		rel, _, ok = l.Acquire("tenant-a")
+		if !ok {
+			t.Fatal("Acquire failed during spike")
+		}
+		clk.Advance(100 * time.Millisecond)
+		rel(nil)
+	}
+	if got := l.Limit(); got != 4 {
+		t.Fatalf("Limit() after spike = %d, want 4", got)
+	}
+
+	// Normalize RTT (advance past rttMinWindow so baseline resets cleanly).
+	clk.Advance(31 * time.Second)
+	for _, want := range []int{5, 6} {
+		cur := l.Limit()
+		held := make([]func(error), 0, cur)
+		for i := 0; i < cur; i++ {
+			r, _, ok := l.Acquire("tenant-a")
+			if !ok {
+				t.Fatalf("Acquire failed at limit=%d, i=%d", cur, i)
+			}
+			held = append(held, r)
+		}
+		clk.Advance(10 * time.Millisecond)
+		held[0](nil)
+		if got := l.Limit(); got != want {
+			t.Fatalf("Limit() after full-utilization healthy completion = %d, want %d", got, want)
+		}
+		for _, r := range held[1:] {
+			r(nil)
+		}
+	}
+}
