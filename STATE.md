@@ -13,6 +13,7 @@
 | `RP-002` | 2026-12-18 | `tofu apply` + `tofu plan -detailed-exitcode` (0) in `cluster/` & `gitops/`; `dns-ext` OK; `riftplane-root` `Synced`/`Healthy`; `riftplane-meta` in `riftplane`; `make cluster-ram` (~2.26 GiB) | Root cause of external DNS timeout: CoreDNS upstream `172.18.0.1:53` timed out; fixed via `resolv.conf` (`1.1.1.1`, `8.8.8.8`) + dynamic `k8sServiceHost` + `10.42.0.0/16` pod CIDR |
 | `RP-003` | 2026-12-18 | `helm lint` pass; `postgres-0`, `minio-0`, `redpanda-0` `1/1 Running`; `minio-init` & `redpanda-init` `Complete`; `rpk cluster health` Healthy; `rpk topic list` (6/6/6/3); `mc ls local/riftplane-raw` OK; `make cluster-ram` (~2.71 GiB) | Chainguard MinIO (`cgr.dev/chainguard/minio:latest` + `minio-client:latest`); Redpanda `rpk redpanda start` (`--memory 1G --smp 1 --overprovisioned`); `make port-forward` added |
 | `RP-004` | 2026-12-18 | `go test -race -v ./migrations/...` (6 passed: `TestUniqueTenantIdempotencyKey`, `TestCheckConstraints` x2, `TestOutboxNotifyTrigger`, `TestGooseDownUpIdempotent`); `make migrate-up` (`OK 001_init.sql`, version 1) | `migrations/001_init.sql` (Goose Up/Down) + `migrations/migrations_test.go` (Testcontainers Postgres 16) |
+| `RP-102` | 2026-12-19 | `go test -race -v ./internal/storage/...` (6/6 passed); `BenchmarkUpload_20MiB` `~530 MiB/op` | `internal/storage/claimcheck.go` (`ClaimCheckUploader`, `io.TeeReader`, 25 MiB cap, 128 KiB PDF inspector); `minio-go/v7` `PutObject(-1)` buffers parts in-memory (>2 MiB/op gate) |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
@@ -25,3 +26,4 @@
 
 ## Open Escalations (Bring Back to Architect Chat)
 - *(Log any spec contradiction, failing invariant, or architecture question here before editing SPEC.md.)*
+- **RP-102 Benchmark Gate:** `BenchmarkUpload_20MiB` allocates `~530 MiB/op` (`555,601,448 B/op`) because `minio-go/v7` `PutObject` with unknown size (`-1`) buffers multipart chunks in memory (minimum S3 part size is 5 MiB, exceeding the 2 MiB/op gate).
