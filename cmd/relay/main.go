@@ -41,29 +41,19 @@ func main() {
 	}
 	defer producer.Close()
 
-	relay := outbox.NewRelay(pool, producer, outbox.WithLogger(logger))
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-	})
-	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		if !relay.Ready() {
-			http.Error(w, "relay not ready", http.StatusServiceUnavailable)
-			return
-		}
-		if err := pool.Ping(r.Context()); err != nil {
-			http.Error(w, "postgres unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ready"))
-	})
+	metrics := outbox.NewRelayMetrics(nil)
+	relay := outbox.NewRelay(pool, producer,
+		outbox.WithLogger(logger),
+		outbox.WithRelayMetrics(metrics),
+	)
+	cleaner := outbox.NewCleaner(pool, outbox.WithCleanerLogger(logger))
+	go func() {
+		_ = cleaner.Run(ctx)
+	}()
 
 	srv := &http.Server{
 		Addr:    httpAddr,
-		Handler: mux,
+		Handler: newMux(relay, pool, metrics),
 	}
 	go func() {
 		logger.Info("relay health server listening", "addr", httpAddr)
@@ -82,6 +72,28 @@ func main() {
 	defer cancel()
 	_ = srv.Shutdown(shutdownCtx)
 	logger.Info("outbox relay stopped cleanly")
+}
+
+func newMux(relay *outbox.Relay, pool *pgxpool.Pool, metrics *outbox.RelayMetrics) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", metrics.Handler())
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		if !relay.Ready() {
+			http.Error(w, "relay not ready", http.StatusServiceUnavailable)
+			return
+		}
+		if err := pool.Ping(r.Context()); err != nil {
+			http.Error(w, "postgres unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ready"))
+	})
+	return mux
 }
 
 func envOr(key, fallback string) string {

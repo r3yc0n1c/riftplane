@@ -89,6 +89,13 @@ func WithLogger(l *slog.Logger) RelayOption {
 	}
 }
 
+// WithRelayMetrics injects Prometheus metrics collectors.
+func WithRelayMetrics(m *RelayMetrics) RelayOption {
+	return func(r *Relay) {
+		r.metrics = m
+	}
+}
+
 // NewKgoProducer creates an idempotent Redpanda producer with acks=all and zstd compression.
 func NewKgoProducer(brokers []string) (*kgo.Client, error) {
 	client, err := kgo.NewClient(
@@ -113,6 +120,7 @@ type Relay struct {
 	backoffMax       time.Duration
 	clock            Clock
 	log              *slog.Logger
+	metrics          *RelayMetrics
 	ready            atomic.Bool
 }
 
@@ -185,6 +193,11 @@ func (r *Relay) Run(ctx context.Context) error {
 	backoff := time.Duration(0)
 	// Drain any rows committed before LISTEN was established.
 	r.drainLoop(ctx, &backoff)
+	if r.metrics != nil {
+		if err := r.SampleLag(ctx); err != nil {
+			r.log.Warn("sample outbox lag failed", "err", err)
+		}
+	}
 
 	for {
 		select {
@@ -195,8 +208,32 @@ func (r *Relay) Run(ctx context.Context) error {
 			r.drainLoop(ctx, &backoff)
 		case <-ticker.C:
 			r.drainLoop(ctx, &backoff)
+			if r.metrics != nil {
+				if err := r.SampleLag(ctx); err != nil {
+					r.log.Warn("sample outbox lag failed", "err", err)
+				}
+			}
 		}
 	}
+}
+
+// SampleLag queries pending outbox count and oldest age and updates lag gauges.
+func (r *Relay) SampleLag(ctx context.Context) error {
+	if r.metrics == nil {
+		return nil
+	}
+	var count int64
+	var oldestAge float64
+	if err := r.pool.QueryRow(ctx, `
+		SELECT COUNT(*), COALESCE(EXTRACT(EPOCH FROM (now() - MIN(created_at))), 0)
+		FROM outbox_events
+		WHERE published_at IS NULL
+	`).Scan(&count, &oldestAge); err != nil {
+		return fmt.Errorf("sample outbox lag: %w", err)
+	}
+	r.metrics.UnpublishedCount.Set(float64(count))
+	r.metrics.OldestUnpublishedAge.Set(oldestAge)
+	return nil
 }
 
 func (r *Relay) drainLoop(ctx context.Context, backoff *time.Duration) {
@@ -241,6 +278,7 @@ type outboxRow struct {
 func (r *Relay) drainBatch(parentCtx context.Context) (int, error) {
 	// Detach cancellation so an in-flight batch commits cleanly on graceful shutdown.
 	ctx := context.WithoutCancel(parentCtx)
+	start := r.clock.Now()
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -301,6 +339,11 @@ func (r *Relay) drainBatch(parentCtx context.Context) (int, error) {
 	}
 
 	if err := r.producer.ProduceSync(ctx, records...).FirstErr(); err != nil {
+		if r.metrics != nil {
+			for _, row := range batch {
+				r.metrics.PublishErrorsTotal.WithLabelValues(row.topic).Inc()
+			}
+		}
 		return 0, fmt.Errorf("produce sync: %w", err)
 	}
 
@@ -314,6 +357,12 @@ func (r *Relay) drainBatch(parentCtx context.Context) (int, error) {
 
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("commit tx: %w", err)
+	}
+	if r.metrics != nil {
+		r.metrics.BatchDuration.Observe(r.clock.Now().Sub(start).Seconds())
+		for _, row := range batch {
+			r.metrics.PublishedTotal.WithLabelValues(row.topic).Inc()
+		}
 	}
 	return len(batch), nil
 }
