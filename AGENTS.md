@@ -13,8 +13,8 @@ You are implementing **RiftPlane**, a backpressure-aware distributed PDF invoice
 
 ## Token & Context Hygiene
 1. **One ticket per session.** Never implement ahead of the assigned ticket ID.
-2. **Scoped reads only.** Read `STATE.md`, the assigned ticket section, and only the relevant sections of `SPEC.md` and target packages. Do not scan unrelated phases or generated code.
-3. **Targeted test runs.** During Red/Green loops, run single-package tests (e.g., `go test -race -v ./internal/aimd/...`). Run full suite only at the end of a ticket.
+2. **Scoped reads only.** Read `STATE.md`, the assigned ticket in `BACKLOG.md`, and only the relevant sections of `SPEC.md`. For Go/Python source code, query `codegraph_explore` instead of browsing directories or grepping across packages. Never scan unrelated phases or generated Protobuf code (`gen/go/`, `workers/extractor/src/gen/`).
+3. **Targeted test runs.** During Red/Green loops, run single-package tests (e.g., `go test -race -v ./internal/aimd/...`). Run the full suite only at the end of a ticket.
 4. **No silent spec drift.** Never alter `SPEC.md`, database constraints, Protobuf field numbers, or ADRs on your own. If a ticket hits a contradiction or unmeasured runtime constant, stop and log it under `Open Escalations` in `STATE.md`.
 
 ## Non-Negotiable Engineering Invariants
@@ -24,17 +24,22 @@ You are implementing **RiftPlane**, a backpressure-aware distributed PDF invoice
 - **Deterministic Tests:** Inject a `Clock` interface for all time-dependent Go logic (no `time.Sleep` in unit tests). Use Testcontainers for PostgreSQL, MinIO, and Redpanda integration tests.
 - **SLO Boundary:** Business/math validation failures (`NEEDS_REVIEW`) are successful pipeline executions, never `5xx` errors or SLO burn events.
 - **RCA Documentation:** When resolving a non-trivial infrastructure, concurrency, or distributed-systems bug, record a concise RCA card in `docs/rca/NNN-slug.md`.
+- **Local Index Hygiene:** Never commit `.codegraph/` to Git.
+
+## Code Navigation (CodeGraph)
+- **Graph first:** When `.codegraph/` exists, call `codegraph_explore` first to locate Go/Python symbols, callers, callees, call flows, and change blast radius instead of using `read_file`, `find`, or `grep` to browse.
+- **Query with concrete symbols:** Pass qualified symbol names or flow targets (e.g., `Limiter.Acquire`, `Store.CommitIngestedDocument`, `ClaimCheckUploader`) rather than broad directory questions.
+- **Treat output as Read-equivalent:** `codegraph_explore` returns verbatim line-numbered source plus caller/callee trails. Do not re-read returned files; only call `read_file` with narrow `StartLine`/`EndLine` ranges for exact edits outside the returned lines.
+- **Check impact before refactoring:** Before changing any shared Go interface, Protobuf consumer, or Python validator signature, run `codegraph_explore` on the symbol to inspect callers and test coverage.
+- **Non-code files:** Read Markdown docs (`SPEC.md`, `STATE.md`, `docs/`), SQL migrations (`migrations/`), OpenTofu (`.tf`), and Helm/YAML (`deploy/`) directly with scoped reads—do not waste graph queries on config or docs.
+- **No subagent browsing:** Do not spawn subagents for codebase exploration when `codegraph_explore` can answer directly.
+- **Index lifecycle is human-owned:** Never run `codegraph init` autonomously. If CodeGraph reports an unindexed project or an outdated index version, pause and ask the user before running `codegraph index`.
 
 ## Mandatory `/tdd` Execution Loop
 For every ticket:
-1. State the exact acceptance tests from the ticket.
+1. State the exact acceptance tests from the ticket, and query `codegraph_explore` once for any existing symbols/callers the ticket integrates with.
 2. Write **one** failing test (Red) and verify it fails for the right reason.
 3. Write the minimal production code to pass it (Green).
-4. Refactor without changing behavior while keeping tests green.
+4. Refactor without changing behavior (checking callers via `codegraph_explore` if touching shared packages) while keeping tests green.
 5. Repeat until all acceptance tests pass, then run `go test -race ./...` (or `pytest` for Python) and linters.
 6. Update `STATE.md` (mark ticket done, record commit/verification output, note any empirical metrics) and **stop** for human review.
-
-## Code Navigation
-- When `.codegraph/` exists, call `codegraph_explore` first to locate symbols, callers, and implementations instead of using `read_file` or `grep` to browse.
-- Only call `read_file` with narrow `StartLine`/`EndLine` ranges for exact edits not already returned by `codegraph_explore`.
-- Do not spawn subagents for codebase exploration when `codegraph_explore` can answer directly.
