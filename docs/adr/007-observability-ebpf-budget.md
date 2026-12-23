@@ -1,0 +1,13 @@
+# ADR-007: Lean eBPF & Observability Plane (< 1.6 GiB Incremental RAM)
+- **Status:** Accepted
+- **Context:** With Phase 3 complete, total 3-node k3d cluster RAM is 2.92 GiB. Phase 4 must deliver distributed tracing (edge -> outbox -> Redpanda -> worker), kernel-level eBPF telemetry (TCP retransmits, socket latency, HTTP/gRPC/SQL auto-spans), and Prometheus metrics for Phase 5's SLO Operator while keeping total cluster RAM under 5.5 GiB.
+- **Decision:**
+  - Deploy single-replica, low-retention observability sinks in the `monitoring` namespace via Argo CD / Helm:
+    - **OTel Collector** (`128 MiB`): OTLP gRPC (`4317`) / HTTP (`4318`) -> Tempo.
+    - **Grafana Tempo** (`256 MiB`, monolithic mode, local emptyDir, `2h` block retention).
+    - **Prometheus** (`384 MiB`, `6h` TSDB retention, `15s` scrape interval) scraping `gateway`, `relay`, `worker-fast`, `worker-ocr`, Redpanda (`:9644/public_metrics`), Cilium/Hubble metrics, and Beyla.
+    - **Grafana** (`256 MiB`) with provisioned Prometheus + Tempo datasources (Trace-to-Metrics / Exemplars enabled) and version-controlled JSON dashboards.
+  - **eBPF Layer:**
+    - Enable **Cilium Hubble Prometheus metrics** (`dns`, `drop`, `tcp`, `flow`, `icmp`, `httpV2`) directly in `infra/tofu/cluster/` (zero extra pods; captures TCP drops/retransmits/flows for Phase 6 chaos).
+    - Deploy **Grafana Beyla** (`DaemonSet`, `192 MiB` limit/node) auto-instrumenting `gateway` and `relay` kernel/network spans + Prometheus RED metrics alongside SDK traces.
+- **Consequences:** Incremental Phase 4 footprint stays around ~1.3–1.6 GiB (total cluster ~4.3–4.6 GiB), preserving 3+ GiB for Phase 5's Go SLO Operator and Phase 6's 3-broker Redpanda chaos runs.

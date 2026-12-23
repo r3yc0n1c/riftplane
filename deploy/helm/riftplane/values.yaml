@@ -101,3 +101,47 @@ workers:
       limits:
         cpu: 500m
         memory: 512Mi
+
+observability:
+  enabled: true
+  otelCollector:
+    image: otel/opentelemetry-collector:0.114.0
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+  tempo:
+    image: grafana/tempo:2.6.1
+    retention: 2h
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 300m
+        memory: 256Mi
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    retention: 6h
+    scrapeInterval: 15s
+    resources:
+      requests:
+        cpu: 50m
+        memory: 192Mi
+      limits:
+        cpu: 300m
+        memory: 384Mi
+  grafana:
+    image: grafana/grafana:11.3.1
+    adminUser: admin
+    adminPassword: admin
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
