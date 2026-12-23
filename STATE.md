@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 2
-- **Active Ticket:** `none` (completed: `RP-203`)
+- **Active Ticket:** `none` (completed: `RP-204`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -21,6 +21,7 @@
 | `RP-201` | 2026-12-23 | `go test -race -count=3 -run TestRelay_ListenWakeup ./internal/outbox/...` (3/3 passed, 22s); `go test -race -count=1 ./internal/outbox/... ./cmd/relay/...` (10/10 passed, 37s) | `internal/outbox/relay.go` (`NewKgoProducer` idempotent/`acks=all`/zstd, `LISTEN outbox_wakeup` + 250ms fallback, `Clock`, `FOR UPDATE SKIP LOCKED LIMIT 100`, `ProduceSync`, rollback + exp backoff, `context.WithoutCancel` graceful drain), `cmd/relay/main.go` (`SIGTERM`/`SIGINT`, `/healthz`, `/readyz`), `Dockerfile.relay` (distroless, `GOMEMLIMIT=96MiB`), `internal/outbox/relay_test.go` (`kgo.ConsumePartitions`, `< 1s` publish latency, `< 3s` e2e receipt with `10s` fallback) |
 | `RP-202` | 2026-12-23 | `go test -race -count=1 ./internal/outbox/... ./cmd/relay/...` (13/13 passed, 43s) | `internal/outbox/cleaner.go` (bounded `LIMIT 1000` retention cleaner, default `24h`, skips `published_at IS NULL`), `internal/outbox/metrics.go` (`RelayMetrics`: 5 Prometheus families), `internal/outbox/relay.go` (`WithRelayMetrics`, `SampleLag`, batch duration/counter hooks), `cmd/relay/main.go` (`/metrics`, cleaner goroutine), `internal/outbox/cleaner_test.go`, `cmd/relay/metrics_test.go` |
 | `RP-203` | 2026-12-23 | `go test -race -count=1 ./migrations/... ./internal/dlq/...` (12/12 passed, 29s) | `migrations/002_indexes.sql` (`idx_outbox_published_at` resolving cleaner index risk, `idx_dlq_pending`, `idx_dlq_doc_id`), `migrations/migrations_test.go` (`goose.DownTo(db, ".", 0)`), `internal/dlq/store.go` (`QuarantineDocument`, epoch-fenced `UpsertExtractionResult`, `ListDLQ`, `InspectDLQ`, `FOR UPDATE` `ReplayDocument` with `ErrNotReplayable`/`ErrNotFound`), `internal/dlq/store_test.go` (6/6 passed incl. concurrent replay guard) |
+| `RP-204` | 2026-12-23 | `go test -race -count=1 ./cmd/riftctl/...` (4/4 passed, 26s) | `cmd/riftctl/main.go` (stdlib `flag` CLI: `dlq list`, `dlq inspect <doc_id>`, `dlq replay <doc_id>|--tenant`, `--database-url`/`DATABASE_URL`, `--json`/table output, `parseFlags` for trailing flags, atomic replay via `internal/dlq.Store.ReplayDocument`), `cmd/riftctl/dlq_test.go` (Testcontainers Postgres 16) |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
