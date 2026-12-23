@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 3
-- **Active Ticket:** `none` (completed: `RP-304`)
+- **Active Ticket:** `none` (completed: `RP-305`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -27,6 +27,7 @@
 | `RP-302` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (5/5 passed in 2.64s) | `workers/extractor/` (`pyproject.toml`, `src/errors.py`, `src/storage.py`, `src/db.py`, `src/consumer.py`, `tests/test_harness.py`): Protobuf stub roundtrip verified, manual offset commit (`enable.auto.commit=False`), W3C `traceparent`/`x-attempt-epoch`/`x-rerouted-from-fast` header parsing, MinIO `sha256` verification, 0-retry `PoisonPillError` quarantine, 3-retry `TransientError` with full-jitter backoff (`0.2s`/`0.8s`/`3.2s`), epoch-fenced Postgres `upsert_extraction_result` + conditional `docs.validated` outbox, `/metrics` + `/healthz` server. |
 | `RP-303` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (11/11 passed in 2.63s) | `workers/extractor/` (`src/classifier.py`, `src/text_extractor.py`, `src/consumer.py` reroute branch, `tests/test_fast_extractor.py`): defensive PDF byte inspection (header, 25 MiB cap, `/Encrypt`, `%%EOF`, 100-page cap), `pypdfium2` + `pdfplumber` text/table extraction, `< 30` non-ws chars/page single-hop reroute to `docs.ingested.ocr` with `x-rerouted-from-fast="true"`, `x-attempt-epoch`, `traceparent` + sync flush + commit without DB write, loop guard raises `PoisonPillError("unreadable_pdf_after_reroute")`, deterministic `GST_INVOICE`/`DISCOM_BILL` classifier. |
 | `RP-304` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (25/25 passed in 2.60s) | `workers/extractor/` (`src/parsers/gst_invoice.py`, `src/validators/gst.py`, `src/consumer.py` `WORKER_VALIDATION_OUTCOMES`, `tests/test_gst_parser.py`): canonical `GST_INVOICE` v1 parser using `Decimal` only, deterministic non-short-circuiting validator (`ERR_GST_INVALID_GSTIN` regex + state code + Mod-36, `ERR_GST_TAX_MODE_MISMATCH`, `ERR_GST_TOTAL_MISMATCH` `₹1.00` tolerance, `ERR_GST_MISSING_HSN` 4/6/8-digit check). |
+| `RP-305` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (33/33 passed in 2.88s) | `workers/extractor/` (`src/parsers/discom_bill.py`, `src/validators/discom.py`, `tests/test_discom_parser.py`): detects and parses `BESCOM`/`MSEDCL`/`WBSEDCL`/`TATA_POWER` into canonical `DISCOM_BILL` v1 JSON using `Decimal`, normalizes consumer IDs/`fppca`/`adjustments`, non-short-circuiting validator (`ERR_DISCOM_MISSING_CONSUMER_NO`, `ERR_DISCOM_UNIT_MISMATCH`, `ERR_DISCOM_TOTAL_MISMATCH`). |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
