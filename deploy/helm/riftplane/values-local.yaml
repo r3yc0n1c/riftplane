@@ -40,3 +40,18 @@ gateway:
     limits:
       cpu: 500m
       memory: 256Mi
+
+relay:
+  replicas: 2
+  image:
+    repository: riftplane/relay
+    tag: local
+    pullPolicy: Never
+  gomemlimit: 96MiB
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi

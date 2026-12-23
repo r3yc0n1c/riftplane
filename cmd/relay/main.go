@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
 )
@@ -42,6 +43,7 @@ func main() {
 	defer producer.Close()
 
 	metrics := outbox.NewRelayMetrics(nil)
+	metrics.Registry.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	relay := outbox.NewRelay(pool, producer,
 		outbox.WithLogger(logger),
 		outbox.WithRelayMetrics(metrics),

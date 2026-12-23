@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 2
-- **Active Ticket:** `none` (completed: `RP-204`)
+- **Active Ticket:** `none` (completed: `RP-205`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -22,12 +22,15 @@
 | `RP-202` | 2026-12-23 | `go test -race -count=1 ./internal/outbox/... ./cmd/relay/...` (13/13 passed, 43s) | `internal/outbox/cleaner.go` (bounded `LIMIT 1000` retention cleaner, default `24h`, skips `published_at IS NULL`), `internal/outbox/metrics.go` (`RelayMetrics`: 5 Prometheus families), `internal/outbox/relay.go` (`WithRelayMetrics`, `SampleLag`, batch duration/counter hooks), `cmd/relay/main.go` (`/metrics`, cleaner goroutine), `internal/outbox/cleaner_test.go`, `cmd/relay/metrics_test.go` |
 | `RP-203` | 2026-12-23 | `go test -race -count=1 ./migrations/... ./internal/dlq/...` (12/12 passed, 29s) | `migrations/002_indexes.sql` (`idx_outbox_published_at` resolving cleaner index risk, `idx_dlq_pending`, `idx_dlq_doc_id`), `migrations/migrations_test.go` (`goose.DownTo(db, ".", 0)`), `internal/dlq/store.go` (`QuarantineDocument`, epoch-fenced `UpsertExtractionResult`, `ListDLQ`, `InspectDLQ`, `FOR UPDATE` `ReplayDocument` with `ErrNotReplayable`/`ErrNotFound`), `internal/dlq/store_test.go` (6/6 passed incl. concurrent replay guard) |
 | `RP-204` | 2026-12-23 | `go test -race -count=1 ./cmd/riftctl/...` (4/4 passed, 26s) | `cmd/riftctl/main.go` (stdlib `flag` CLI: `dlq list`, `dlq inspect <doc_id>`, `dlq replay <doc_id>|--tenant`, `--database-url`/`DATABASE_URL`, `--json`/table output, `parseFlags` for trailing flags, atomic replay via `internal/dlq.Store.ReplayDocument`), `cmd/riftctl/dlq_test.go` (Testcontainers Postgres 16) |
+| `RP-205` | 2026-12-23 | `go test -race -count=1 ./...` (57 passed in 11 packages); `helm lint` (0 failed); `make lint` (exit 0); `./tools/loadtest/run_phase2_proof.sh` (live `k3d`): `docs=510`, `ingested_unique=500`, `dlq=10`, `dup_docs=0`, `dup_extract=0`, `epoch2_fenced=ok`, survivor relay peak RSS `29.40 MiB` (`< 96 MiB`, `0` OOMKills) | `deploy/helm/riftplane/templates/relay.yaml` (`replicas: 2`, `128Mi`/`250m`, `GOMEMLIMIT=96MiB`), `values.yaml`, `values-local.yaml`, `cmd/relay/main.go` (`NewProcessCollector`), `tests/e2e/phase2_relay_kill_test.go`, `tools/loadtest/run_phase2_proof.sh`. Applied `migrations/002_indexes.sql` (`make migrate-up` -> v2). Note: commit/push Helm changes so Argo CD `riftplane-root` reconciles cleanly without drift. |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
 - Baseline + Argo CD (`RP-002`) RAM: `~2.26 GiB` (`server-0`: 1.151 GiB, `agent-0`: 519.8 MiB, `agent-1`: 575.7 MiB, `serverlb`: 10.55 MiB)
 - Baseline + Argo CD + Stateful Core (`RP-003`) RAM: `~2.71 GiB` (`server-0`: 1.443 GiB, `agent-0`: 676.3 MiB, `agent-1`: 583.8 MiB, `serverlb`: 10.56 MiB)
 - Full local stack RAM (Phase 0–1): `~2.92 GiB` (`server-0`: 1.244 GiB, `agent-0`: 1.094 GiB, `agent-1`: 552.6 MiB, `serverlb`: 24.58 MiB)
+- Full local stack RAM (Phase 2, gateway + 2x relay + stateful core): `~2.66 GiB` (`server-0`: 1.179 GiB, `agent-0`: 967 MiB, `agent-1`: 538.7 MiB, `serverlb`: 10.34 MiB)
+- Survivor Relay peak RSS under mid-burst pod kill: `29.40 MiB (process_resident_memory_bytes; 0 OOMKills, limit 96 MiB / 128Mi container)`
 - Observed Gateway $RTT_{\min}$ (local MinIO + Postgres): `~70.44 ms avg / 140.25 ms p95 under burst (summaryTrendStats p(99) added after run)`
 - Tuned AIMD `min_limit` / `max_limit`: `4 / 128 (observed 16->7 warmup, 4->5->6->12->13->10->9->11 spike, 4 cooldown)`
 - Peak Gateway RSS under 10x burst: `77.15 MiB (process_resident_memory_bytes; 0 OOMKills, restarts=0, limit 256Mi)`
