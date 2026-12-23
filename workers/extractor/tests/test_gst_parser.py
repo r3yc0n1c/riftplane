@@ -132,3 +132,29 @@ def test_multi_violation_invoice_reports_all_codes_sorted(
         "ERR_GST_TAX_MODE_MISMATCH",
         "ERR_GST_TOTAL_MISMATCH",
     ]
+
+
+def test_parse_gst_invoice_ocr_gstin_slot_normalization() -> None:
+    text = (
+        "TAX INVOICE\n"
+        "Supplier GSTIN: O7JIOMV0407E4Z4\n"
+        "Buyer GSTIN: O7JIOMV0407E429\n"
+        "Place of Supply: 07\n"
+        "Item: Widget | HSN/SAC: 84713010 | Qty: 1 | Rate: 100.00\n"
+        "Taxable Value: 100.00\n"
+        "CGST: 9.00\n"
+        "SGST: 9.00\n"
+        "IGST: 0.00\n"
+        "Cess: 0.00\n"
+        "Grand Total: 118.00\n"
+    )
+    # Without ocr_mode, raw string is preserved untouched.
+    digital = parse_gst_invoice(text)
+    assert digital["supplier_gstin"] == "O7JIOMV0407E4Z4"
+
+    # With ocr_mode=True, strict digit/letter/Z slots are normalized.
+    parsed = parse_gst_invoice(text, ocr_mode=True)
+    assert parsed["supplier_gstin"] == "07JIOMV0407E4Z4"
+    # Buyer GSTIN normalizes slots (O->0, 2->Z at index 13) but bad check digit (9) still fails validator.
+    assert parsed["buyer_gstin"] == "07JIOMV0407E4Z9"
+    assert "ERR_GST_INVALID_GSTIN" in validate_gst_invoice(parsed)

@@ -9,7 +9,7 @@ UNIT_TOLERANCE = Decimal("1.0")
 TOTAL_TOLERANCE = Decimal("1.00")
 
 _CONSUMER_ID_PATTERNS: dict[str, re.Pattern[str]] = {
-    "BESCOM": re.compile(r"^(?:\d{10}|[A-Za-z0-9/-]{6,20})$"),
+    "BESCOM": re.compile(r"^(?:\d{10}|(?=.*\d)[A-Za-z0-9/-]{6,20})$"),
     "MSEDCL": re.compile(r"^\d{12}$"),
     "WBSEDCL": re.compile(r"^\d{9}$"),
     "TATA_POWER": re.compile(r"^\d{10,12}$"),

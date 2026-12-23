@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 3
-- **Active Ticket:** `none` (completed: `RP-305`)
+- **Active Ticket:** `none` (completed: `RP-306`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -28,6 +28,7 @@
 | `RP-303` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (11/11 passed in 2.63s) | `workers/extractor/` (`src/classifier.py`, `src/text_extractor.py`, `src/consumer.py` reroute branch, `tests/test_fast_extractor.py`): defensive PDF byte inspection (header, 25 MiB cap, `/Encrypt`, `%%EOF`, 100-page cap), `pypdfium2` + `pdfplumber` text/table extraction, `< 30` non-ws chars/page single-hop reroute to `docs.ingested.ocr` with `x-rerouted-from-fast="true"`, `x-attempt-epoch`, `traceparent` + sync flush + commit without DB write, loop guard raises `PoisonPillError("unreadable_pdf_after_reroute")`, deterministic `GST_INVOICE`/`DISCOM_BILL` classifier. |
 | `RP-304` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (25/25 passed in 2.60s) | `workers/extractor/` (`src/parsers/gst_invoice.py`, `src/validators/gst.py`, `src/consumer.py` `WORKER_VALIDATION_OUTCOMES`, `tests/test_gst_parser.py`): canonical `GST_INVOICE` v1 parser using `Decimal` only, deterministic non-short-circuiting validator (`ERR_GST_INVALID_GSTIN` regex + state code + Mod-36, `ERR_GST_TAX_MODE_MISMATCH`, `ERR_GST_TOTAL_MISMATCH` `₹1.00` tolerance, `ERR_GST_MISSING_HSN` 4/6/8-digit check). |
 | `RP-305` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (33/33 passed in 2.88s) | `workers/extractor/` (`src/parsers/discom_bill.py`, `src/validators/discom.py`, `tests/test_discom_parser.py`): detects and parses `BESCOM`/`MSEDCL`/`WBSEDCL`/`TATA_POWER` into canonical `DISCOM_BILL` v1 JSON using `Decimal`, normalizes consumer IDs/`fppca`/`adjustments`, non-short-circuiting validator (`ERR_DISCOM_MISSING_CONSUMER_NO`, `ERR_DISCOM_UNIT_MISMATCH`, `ERR_DISCOM_TOTAL_MISMATCH`). |
+| `RP-306` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (42/42 passed); `cd tools/synthgen && uv run pytest -v` (4/4 passed); `go test -race -count=1 ./...` (57 passed in 11 packages); `helm lint` (0 failed); `make lint` (0 issues); live `k3d` proof (`./tools/loadtest/run_phase3_proof.sh`): `PARITY OK total=50/50 digital/poison=100% ocr=5/5 (100.0%) false_validated=0 counts={'VALIDATED': 23, 'NEEDS_REVIEW': 21, 'QUARANTINED': 6}`, `outbox_unpublished=0` (17s), `worker-fast=59Mi`/`worker-ocr=212Mi` (0 restarts), `make cluster-ram` `~2.92 GiB` | `text_extractor.py` (zlib stream decompression-bomb guard, 250 MiB cap), `ocr_extractor.py` (300 DPI `pypdfium2` + `Pillow` grayscale/autocontrast + `pytesseract --psm 6`, 20-page cap), `parsers/gst_invoice.py` (strict-slot OCR GSTIN normalization when `ocr_mode=True`), `validators/discom.py` (BESCOM `(?=.*\d)`), `main.py` (`WORKER_LANE` fast/ocr end-to-end dispatch), `Dockerfile.worker`, `deploy/helm/riftplane/templates/workers.yaml` (`worker-fast` `256Mi`/`250m`, `worker-ocr` `512Mi`/`500m`), `tools/loadtest/run_phase3_proof.sh`. Note: `gateway` has 1 historical restart from cluster boot (0 restarts during proof); commit/push Helm changes for Argo CD sync. |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
@@ -39,6 +40,8 @@
 - Observed Gateway $RTT_{\min}$ (local MinIO + Postgres): `~70.44 ms avg / 140.25 ms p95 under burst (summaryTrendStats p(99) added after run)`
 - Tuned AIMD `min_limit` / `max_limit`: `4 / 128 (observed 16->7 warmup, 4->5->6->12->13->10->9->11 spike, 4 cooldown)`
 - Peak Gateway RSS under 10x burst: `77.15 MiB (process_resident_memory_bytes; 0 OOMKills, restarts=0, limit 256Mi)`
+- Full local stack RAM (Phase 3, gateway + 2x relay + worker-fast + worker-ocr + stateful core): `~2.92 GiB` (`server-0`: 1.391 GiB, `agent-0`: 902.8 MiB, `agent-1`: 614.4 MiB, `serverlb`: 10.34 MiB)
+- Worker pod memory (live Phase 3 50-PDF corpus): `worker-fast: 59Mi` (limit `256Mi`, 0 restarts), `worker-ocr: 212Mi` (limit `512Mi`, 0 restarts)
 
 ## Open Escalations (Bring Back to Architect Chat)
 - *(Log any spec contradiction, failing invariant, or architecture question here before editing SPEC.md.)*
