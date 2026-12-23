@@ -151,7 +151,9 @@ func TestRelay_ListenWakeup(t *testing.T) {
 	go func() { done <- relay.Run(ctx) }()
 	defer func() {
 		cancel()
-		<-done
+		if err := <-done; err != nil {
+			t.Errorf("relay.Run: %v", err)
+		}
 	}()
 
 	deadline := time.Now().Add(5 * time.Second)
