@@ -227,3 +227,33 @@ def test_encrypted_and_corrupt_xref_raise_poison_pill(
 
     with pytest.raises(PoisonPillError):
         extract_fast_pdf(pdf_bytes, event, {})
+
+
+def test_zlib_decompression_bomb_raises_poison_pill() -> None:
+    import zlib
+
+    from text_extractor import _inspect_pdf_bytes
+
+    # > 250 MiB of zeros compresses to ~250 KiB -> use 260 MiB in a single chunked zlib stream.
+    compressor = zlib.compressobj(level=9)
+    compressed_parts = []
+    chunk = b"\x00" * (1024 * 1024)
+    for _ in range(255):
+        compressed_parts.append(compressor.compress(chunk))
+    compressed_parts.append(compressor.flush())
+    compressed = b"".join(compressed_parts)
+    # Sanity check: tiny compressed payload expanding > 250 MiB.
+    assert len(compressed) < 512 * 1024
+
+    bomb_pdf = (
+        b"%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode /Length "
+        + str(len(compressed)).encode("ascii")
+        + b" >>\nstream\n"
+        + compressed
+        + b"\nendstream\nendobj\n%%EOF\n"
+    )
+
+    with pytest.raises(PoisonPillError) as exc_info:
+        _inspect_pdf_bytes(bomb_pdf)
+
+    assert exc_info.value.code == "decompression_bomb"

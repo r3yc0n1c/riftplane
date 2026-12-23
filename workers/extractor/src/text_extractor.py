@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import re
+import zlib
 from typing import Any, Protocol
 
 import pdfplumber
@@ -12,8 +14,10 @@ from errors import PoisonPillError
 
 MIN_AVG_CHARS_PER_PAGE = 30
 MAX_PDF_BYTES = 25 * 1024 * 1024
+MAX_DECOMPRESSED_BYTES = 250 * 1024 * 1024
 MAX_PAGES = 100
 OCR_TOPIC = "docs.ingested.ocr"
+_STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\n?endstream", re.DOTALL)
 
 
 class ProducerLike(Protocol):
@@ -39,6 +43,22 @@ def _inspect_pdf_bytes(pdf_bytes: bytes) -> None:
         raise PoisonPillError("encrypted_pdf", "password-encrypted PDF rejected")
     if b"%%EOF" not in pdf_bytes[-1024:]:
         raise PoisonPillError("corrupt_pdf_structure", "missing %%EOF trailer")
+
+    total_decompressed = 0
+    for match in _STREAM_RE.finditer(pdf_bytes):
+        raw = match.group(1)
+        remaining = MAX_DECOMPRESSED_BYTES - total_decompressed
+        try:
+            decomp = zlib.decompressobj()
+            out = decomp.decompress(raw, max_length=remaining + 1)
+            total_decompressed += len(out)
+            if total_decompressed > MAX_DECOMPRESSED_BYTES:
+                raise PoisonPillError(
+                    "decompression_bomb",
+                    f"decompressed stream bytes exceed limit {MAX_DECOMPRESSED_BYTES}",
+                )
+        except zlib.error:
+            continue
 
 
 def _extract_pages(pdf_bytes: bytes) -> list[dict[str, Any]]:

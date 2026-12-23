@@ -731,6 +731,19 @@ wheels = [
 ]
 
 [[package]]
+name = "pytesseract"
+version = "0.3.13"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+    { name = "pillow" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/9f/a6/7d679b83c285974a7cb94d739b461fa7e7a9b17a3abfd7bf6cbc5c2394b0/pytesseract-0.3.13.tar.gz", hash = "sha256:4bf5f880c99406f52a3cfc2633e42d9dc67615e69d8a509d74867d3baddb5db9", size = 17689, upload-time = "2024-08-16T02:33:56.762Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7a/33/8312d7ce74670c9d39a532b2c246a853861120486be9443eebf048043637/pytesseract-0.3.13-py3-none-any.whl", hash = "sha256:7a99c6c2ac598360693d83a416e36e0b33a67638bb9d77fdcac094a3589d4b34", size = 14705, upload-time = "2024-08-16T02:36:10.09Z" },
+]
+
+[[package]]
 name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -754,10 +767,12 @@ dependencies = [
     { name = "confluent-kafka" },
     { name = "minio" },
     { name = "pdfplumber" },
+    { name = "pillow" },
     { name = "prometheus-client" },
     { name = "protobuf" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pypdfium2" },
+    { name = "pytesseract" },
 ]
 
 [package.dev-dependencies]
@@ -770,10 +785,12 @@ requires-dist = [
     { name = "confluent-kafka", specifier = ">=2.6.0" },
     { name = "minio", specifier = ">=7.2.0" },
     { name = "pdfplumber", specifier = ">=0.11.11" },
+    { name = "pillow", specifier = ">=11.0.0" },
     { name = "prometheus-client", specifier = ">=0.21.0" },
     { name = "protobuf", specifier = ">=5.28.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2.0" },
     { name = "pypdfium2", specifier = ">=5.16.0" },
+    { name = "pytesseract", specifier = ">=0.3.13" },
 ]
 
 [package.metadata.requires-dev]
