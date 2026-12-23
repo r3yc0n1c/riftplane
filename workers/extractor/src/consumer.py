@@ -35,6 +35,11 @@ WORKER_DURATION = Histogram(
     "Message processing duration in seconds",
     ["topic"],
 )
+WORKER_VALIDATION_OUTCOMES = Counter(
+    "riftplane_worker_validation_outcomes_total",
+    "Document business validation outcomes (never counted as SLO errors)",
+    ["doc_type", "status"],
+)
 
 
 class KafkaMessageLike(Protocol):
@@ -113,6 +118,11 @@ def process_message(
                 consumer.commit(msg, asynchronous=False)
                 outcome = "fenced" if fenced else "committed"
                 WORKER_PROCESSED.labels(topic=topic, outcome=outcome).inc()
+                if not fenced:
+                    status = "NEEDS_REVIEW" if result.get("violation_codes") else "VALIDATED"
+                    WORKER_VALIDATION_OUTCOMES.labels(
+                        doc_type=result["detected_type"], status=status
+                    ).inc()
                 return outcome
             except PoisonPillError as exc:
                 db.quarantine_document(
