@@ -95,6 +95,10 @@ def process_message(
             try:
                 pdf_bytes = fetch_fn(event.s3_uri, event.sha256)
                 result = extract_fn(pdf_bytes, event, headers)
+                if result.get("rerouted"):
+                    consumer.commit(msg, asynchronous=False)
+                    WORKER_PROCESSED.labels(topic=topic, outcome="rerouted").inc()
+                    return "rerouted"
                 fenced = db.upsert_extraction_result(
                     doc_id=event.doc_id,
                     tenant_id=event.tenant_id,
