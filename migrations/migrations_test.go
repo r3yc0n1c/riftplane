@@ -162,8 +162,8 @@ func TestGooseDownUpIdempotent(t *testing.T) {
 	db := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = db.Close() }()
 
-	if err := goose.Down(db, "."); err != nil {
-		t.Fatalf("goose.Down: %v", err)
+	if err := goose.DownTo(db, ".", 0); err != nil {
+		t.Fatalf("goose.DownTo: %v", err)
 	}
 
 	var tableCount, triggerCount, funcCount int
