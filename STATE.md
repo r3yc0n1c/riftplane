@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 3
-- **Active Ticket:** `none` (completed: `RP-302`)
+- **Active Ticket:** `none` (completed: `RP-303`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -25,6 +25,7 @@
 | `RP-205` | 2026-12-23 | `go test -race -count=1 ./...` (57 passed in 11 packages); `helm lint` (0 failed); `make lint` (exit 0); `./tools/loadtest/run_phase2_proof.sh` (live `k3d`): `docs=510`, `ingested_unique=500`, `dlq=10`, `dup_docs=0`, `dup_extract=0`, `epoch2_fenced=ok`, survivor relay peak RSS `29.40 MiB` (`< 96 MiB`, `0` OOMKills) | `deploy/helm/riftplane/templates/relay.yaml` (`replicas: 2`, `128Mi`/`250m`, `GOMEMLIMIT=96MiB`), `values.yaml`, `values-local.yaml`, `cmd/relay/main.go` (`NewProcessCollector`), `tests/e2e/phase2_relay_kill_test.go`, `tools/loadtest/run_phase2_proof.sh`. Applied `migrations/002_indexes.sql` (`make migrate-up` -> v2). Note: commit/push Helm changes so Argo CD `riftplane-root` reconciles cleanly without drift. |
 | `RP-301` | 2026-12-23 | `cd tools/synthgen && uv run pytest -v` (4/4 passed in 4.00s) | `tools/synthgen/` (`pyproject.toml`, `src/synthgen/generator.py`, `src/synthgen/__main__.py`, `tests/test_synthgen.py`): deterministic CLI (`--seed`, `--out`, `--count`), valid/invalid GST B2B, valid/invalid DISCOM (BESCOM/MSEDCL/WBSEDCL/TATA_POWER), rasterized image-only OCR PDFs (`pypdfium2` + `Pillow`, zero `/Font`), and poison pills (`/Encrypt`, corrupt XRef, garbage). |
 | `RP-302` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (5/5 passed in 2.64s) | `workers/extractor/` (`pyproject.toml`, `src/errors.py`, `src/storage.py`, `src/db.py`, `src/consumer.py`, `tests/test_harness.py`): Protobuf stub roundtrip verified, manual offset commit (`enable.auto.commit=False`), W3C `traceparent`/`x-attempt-epoch`/`x-rerouted-from-fast` header parsing, MinIO `sha256` verification, 0-retry `PoisonPillError` quarantine, 3-retry `TransientError` with full-jitter backoff (`0.2s`/`0.8s`/`3.2s`), epoch-fenced Postgres `upsert_extraction_result` + conditional `docs.validated` outbox, `/metrics` + `/healthz` server. |
+| `RP-303` | 2026-12-23 | `cd workers/extractor && uv run pytest -v` (11/11 passed in 2.63s) | `workers/extractor/` (`src/classifier.py`, `src/text_extractor.py`, `src/consumer.py` reroute branch, `tests/test_fast_extractor.py`): defensive PDF byte inspection (header, 25 MiB cap, `/Encrypt`, `%%EOF`, 100-page cap), `pypdfium2` + `pdfplumber` text/table extraction, `< 30` non-ws chars/page single-hop reroute to `docs.ingested.ocr` with `x-rerouted-from-fast="true"`, `x-attempt-epoch`, `traceparent` + sync flush + commit without DB write, loop guard raises `PoisonPillError("unreadable_pdf_after_reroute")`, deterministic `GST_INVOICE`/`DISCOM_BILL` classifier. |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)
