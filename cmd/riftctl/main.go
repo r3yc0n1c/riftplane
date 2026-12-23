@@ -30,11 +30,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 	rest := root.Args()
 	if len(rest) == 0 || rest[0] != "dlq" {
-		fmt.Fprintln(stderr, "usage: riftctl [--database-url URL] dlq <list|inspect|replay> [flags]")
+		_, _ = fmt.Fprintln(stderr, "usage: riftctl [--database-url URL] dlq <list|inspect|replay> [flags]")
 		return 2
 	}
 	if len(rest) < 2 {
-		fmt.Fprintln(stderr, "usage: riftctl dlq <list|inspect|replay> [flags]")
+		_, _ = fmt.Fprintln(stderr, "usage: riftctl dlq <list|inspect|replay> [flags]")
 		return 2
 	}
 
@@ -49,7 +49,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "replay":
 		return runDLQReplay(ctx, *dbURL, subArgs, stdout, stderr)
 	default:
-		fmt.Fprintf(stderr, "unknown dlq subcommand %q\n", sub)
+		_, _ = fmt.Fprintf(stderr, "unknown dlq subcommand %q\n", sub)
 		return 2
 	}
 }
@@ -79,13 +79,13 @@ func runDLQList(ctx context.Context, defaultDBURL string, args []string, stdout,
 	}
 
 	if *failureClass != "" && *failureClass != dlq.FailurePoisonPill && *failureClass != dlq.FailureTransientExhausted {
-		fmt.Fprintf(stderr, "invalid --failure-class %q (want %s or %s)\n", *failureClass, dlq.FailurePoisonPill, dlq.FailureTransientExhausted)
+		_, _ = fmt.Fprintf(stderr, "invalid --failure-class %q (want %s or %s)\n", *failureClass, dlq.FailurePoisonPill, dlq.FailureTransientExhausted)
 		return 2
 	}
 
 	store, closeDB, err := openStore(ctx, *dbURL)
 	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
 	defer closeDB()
@@ -97,7 +97,7 @@ func runDLQList(ctx context.Context, defaultDBURL string, args []string, stdout,
 		Limit:        *limit,
 	})
 	if err != nil {
-		fmt.Fprintf(stderr, "list dlq: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "list dlq: %v\n", err)
 		return 1
 	}
 
@@ -106,20 +106,20 @@ func runDLQList(ctx context.Context, defaultDBURL string, args []string, stdout,
 			records = []dlq.DLQRecord{}
 		}
 		if err := json.NewEncoder(stdout).Encode(records); err != nil {
-			fmt.Fprintf(stderr, "encode json: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "encode json: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 
 	tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tDOC_ID\tTENANT\tEPOCH\tCLASS\tREPLAYED\tERROR")
+	_, _ = fmt.Fprintln(tw, "ID\tDOC_ID\tTENANT\tEPOCH\tCLASS\tREPLAYED\tERROR")
 	for _, r := range records {
 		replayed := "no"
 		if r.ReplayedAt != nil {
 			replayed = r.ReplayedAt.Format("2006-01-02T15:04:05Z")
 		}
-		fmt.Fprintf(tw, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n", r.ID, r.DocID, r.TenantID, r.AttemptEpoch, r.FailureClass, replayed, r.ErrorReason)
+		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%d\t%s\t%s\t%s\n", r.ID, r.DocID, r.TenantID, r.AttemptEpoch, r.FailureClass, replayed, r.ErrorReason)
 	}
 	_ = tw.Flush()
 	return 0
@@ -134,54 +134,54 @@ func runDLQInspect(ctx context.Context, defaultDBURL string, args []string, stdo
 		return 2
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: riftctl dlq inspect <doc_id>")
+		_, _ = fmt.Fprintln(stderr, "usage: riftctl dlq inspect <doc_id>")
 		return 2
 	}
 	docID, err := uuid.Parse(fs.Arg(0))
 	if err != nil {
-		fmt.Fprintf(stderr, "invalid doc_id %q: %v\n", fs.Arg(0), err)
+		_, _ = fmt.Fprintf(stderr, "invalid doc_id %q: %v\n", fs.Arg(0), err)
 		return 2
 	}
 
 	store, closeDB, err := openStore(ctx, *dbURL)
 	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
 	defer closeDB()
 
 	info, err := store.InspectDLQ(ctx, docID)
 	if err != nil {
-		fmt.Fprintf(stderr, "inspect dlq: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "inspect dlq: %v\n", err)
 		return 1
 	}
 
 	if *asJSON {
 		if err := json.NewEncoder(stdout).Encode(info); err != nil {
-			fmt.Fprintf(stderr, "encode json: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "encode json: %v\n", err)
 			return 1
 		}
 		return 0
 	}
 
-	fmt.Fprintf(stdout, "doc_id: %s\n", info.DocID)
-	fmt.Fprintf(stdout, "tenant_id: %s\n", info.TenantID)
-	fmt.Fprintf(stdout, "doc_type: %s\n", info.DocType)
-	fmt.Fprintf(stdout, "status: %s\n", info.Status)
-	fmt.Fprintf(stdout, "attempt_epoch: %d\n", info.AttemptEpoch)
-	fmt.Fprintf(stdout, "s3_uri: %s\n", info.S3URI)
-	fmt.Fprintf(stdout, "sha256: %s\n", info.SHA256)
-	fmt.Fprintf(stdout, "dlq_history: %d record(s)\n", len(info.History))
+	_, _ = fmt.Fprintf(stdout, "doc_id: %s\n", info.DocID)
+	_, _ = fmt.Fprintf(stdout, "tenant_id: %s\n", info.TenantID)
+	_, _ = fmt.Fprintf(stdout, "doc_type: %s\n", info.DocType)
+	_, _ = fmt.Fprintf(stdout, "status: %s\n", info.Status)
+	_, _ = fmt.Fprintf(stdout, "attempt_epoch: %d\n", info.AttemptEpoch)
+	_, _ = fmt.Fprintf(stdout, "s3_uri: %s\n", info.S3URI)
+	_, _ = fmt.Fprintf(stdout, "sha256: %s\n", info.SHA256)
+	_, _ = fmt.Fprintf(stdout, "dlq_history: %d record(s)\n", len(info.History))
 	for _, h := range info.History {
-		fmt.Fprintf(stdout, "  - id=%d epoch=%d class=%s source=%s reason=%q replayed_at=%v\n",
+		_, _ = fmt.Fprintf(stdout, "  - id=%d epoch=%d class=%s source=%s reason=%q replayed_at=%v\n",
 			h.ID, h.AttemptEpoch, h.FailureClass, h.SourceTopic, h.ErrorReason, h.ReplayedAt)
 	}
 	if info.Extraction != nil {
-		fmt.Fprintf(stdout, "extraction_result: epoch=%d type=%s parser=%s violations=%v json=%s\n",
+		_, _ = fmt.Fprintf(stdout, "extraction_result: epoch=%d type=%s parser=%s violations=%v json=%s\n",
 			info.Extraction.AttemptEpoch, info.Extraction.DetectedType, info.Extraction.ParserVersion,
 			info.Extraction.ViolationCodes, string(info.Extraction.ExtractedJSON))
 	} else {
-		fmt.Fprintln(stdout, "extraction_result: none")
+		_, _ = fmt.Fprintln(stdout, "extraction_result: none")
 	}
 	return 0
 }
@@ -245,13 +245,13 @@ func runDLQReplay(ctx context.Context, defaultDBURL string, args []string, stdou
 	case "ocr":
 		targetTopic = dlq.TopicIngestedOCR
 	default:
-		fmt.Fprintf(stderr, "invalid --lane %q (want fast or ocr)\n", *lane)
+		_, _ = fmt.Fprintf(stderr, "invalid --lane %q (want fast or ocr)\n", *lane)
 		return 2
 	}
 
 	store, closeDB, err := openStore(ctx, *dbURL)
 	if err != nil {
-		fmt.Fprintf(stderr, "error: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
 	defer closeDB()
@@ -263,7 +263,7 @@ func runDLQReplay(ctx context.Context, defaultDBURL string, args []string, stdou
 			Limit:       *limit,
 		})
 		if err != nil {
-			fmt.Fprintf(stderr, "list pending dlq: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "list pending dlq: %v\n", err)
 			return 1
 		}
 		// Deduplicate by doc_id in case a document has multiple pending DLQ entries.
@@ -286,7 +286,7 @@ func runDLQReplay(ctx context.Context, defaultDBURL string, args []string, stdou
 				})
 				return 0
 			}
-			fmt.Fprintf(stdout, "dry-run: %d document(s) would be replayed to %s\n", len(docIDs), targetTopic)
+			_, _ = fmt.Fprintf(stdout, "dry-run: %d document(s) would be replayed to %s\n", len(docIDs), targetTopic)
 			return 0
 		}
 
@@ -296,7 +296,7 @@ func runDLQReplay(ctx context.Context, defaultDBURL string, args []string, stdou
 				if errors.Is(err, dlq.ErrNotReplayable) {
 					continue
 				}
-				fmt.Fprintf(stderr, "replay %s: %v\n", id, err)
+				_, _ = fmt.Fprintf(stderr, "replay %s: %v\n", id, err)
 				return 1
 			}
 			replayed++
@@ -309,28 +309,28 @@ func runDLQReplay(ctx context.Context, defaultDBURL string, args []string, stdou
 			})
 			return 0
 		}
-		fmt.Fprintf(stdout, "replayed %d document(s) to %s\n", replayed, targetTopic)
+		_, _ = fmt.Fprintf(stdout, "replayed %d document(s) to %s\n", replayed, targetTopic)
 		return 0
 	}
 
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: riftctl dlq replay <doc_id> [--lane fast|ocr] OR --tenant <id> [--limit 100] [--dry-run]")
+		_, _ = fmt.Fprintln(stderr, "usage: riftctl dlq replay <doc_id> [--lane fast|ocr] OR --tenant <id> [--limit 100] [--dry-run]")
 		return 2
 	}
 	docID, err := uuid.Parse(fs.Arg(0))
 	if err != nil {
-		fmt.Fprintf(stderr, "invalid doc_id %q: %v\n", fs.Arg(0), err)
+		_, _ = fmt.Fprintf(stderr, "invalid doc_id %q: %v\n", fs.Arg(0), err)
 		return 2
 	}
 
 	if *dryRun {
-		fmt.Fprintf(stdout, "dry-run: 1 document (%s) would be replayed to %s\n", docID, targetTopic)
+		_, _ = fmt.Fprintf(stdout, "dry-run: 1 document (%s) would be replayed to %s\n", docID, targetTopic)
 		return 0
 	}
 
 	newEpoch, err := store.ReplayDocument(ctx, docID, targetTopic)
 	if err != nil {
-		fmt.Fprintf(stderr, "replay dlq: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "replay dlq: %v\n", err)
 		return 1
 	}
 
@@ -342,6 +342,6 @@ func runDLQReplay(ctx context.Context, defaultDBURL string, args []string, stdou
 		})
 		return 0
 	}
-	fmt.Fprintf(stdout, "replayed %s attempt_epoch=%d topic=%s\n", docID, newEpoch, targetTopic)
+	_, _ = fmt.Fprintf(stdout, "replayed %s attempt_epoch=%d topic=%s\n", docID, newEpoch, targetTopic)
 	return 0
 }
