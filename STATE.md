@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
-- **Current Phase:** Phase 2
-- **Active Ticket:** `none` (completed: `RP-205`)
+- **Current Phase:** Phase 3
+- **Active Ticket:** `none` (completed: `RP-301`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
@@ -23,6 +23,7 @@
 | `RP-203` | 2026-12-23 | `go test -race -count=1 ./migrations/... ./internal/dlq/...` (12/12 passed, 29s) | `migrations/002_indexes.sql` (`idx_outbox_published_at` resolving cleaner index risk, `idx_dlq_pending`, `idx_dlq_doc_id`), `migrations/migrations_test.go` (`goose.DownTo(db, ".", 0)`), `internal/dlq/store.go` (`QuarantineDocument`, epoch-fenced `UpsertExtractionResult`, `ListDLQ`, `InspectDLQ`, `FOR UPDATE` `ReplayDocument` with `ErrNotReplayable`/`ErrNotFound`), `internal/dlq/store_test.go` (6/6 passed incl. concurrent replay guard) |
 | `RP-204` | 2026-12-23 | `go test -race -count=1 ./cmd/riftctl/...` (4/4 passed, 26s) | `cmd/riftctl/main.go` (stdlib `flag` CLI: `dlq list`, `dlq inspect <doc_id>`, `dlq replay <doc_id>|--tenant`, `--database-url`/`DATABASE_URL`, `--json`/table output, `parseFlags` for trailing flags, atomic replay via `internal/dlq.Store.ReplayDocument`), `cmd/riftctl/dlq_test.go` (Testcontainers Postgres 16) |
 | `RP-205` | 2026-12-23 | `go test -race -count=1 ./...` (57 passed in 11 packages); `helm lint` (0 failed); `make lint` (exit 0); `./tools/loadtest/run_phase2_proof.sh` (live `k3d`): `docs=510`, `ingested_unique=500`, `dlq=10`, `dup_docs=0`, `dup_extract=0`, `epoch2_fenced=ok`, survivor relay peak RSS `29.40 MiB` (`< 96 MiB`, `0` OOMKills) | `deploy/helm/riftplane/templates/relay.yaml` (`replicas: 2`, `128Mi`/`250m`, `GOMEMLIMIT=96MiB`), `values.yaml`, `values-local.yaml`, `cmd/relay/main.go` (`NewProcessCollector`), `tests/e2e/phase2_relay_kill_test.go`, `tools/loadtest/run_phase2_proof.sh`. Applied `migrations/002_indexes.sql` (`make migrate-up` -> v2). Note: commit/push Helm changes so Argo CD `riftplane-root` reconciles cleanly without drift. |
+| `RP-301` | 2026-12-23 | `cd tools/synthgen && uv run pytest -v` (4/4 passed in 4.00s) | `tools/synthgen/` (`pyproject.toml`, `src/synthgen/generator.py`, `src/synthgen/__main__.py`, `tests/test_synthgen.py`): deterministic CLI (`--seed`, `--out`, `--count`), valid/invalid GST B2B, valid/invalid DISCOM (BESCOM/MSEDCL/WBSEDCL/TATA_POWER), rasterized image-only OCR PDFs (`pypdfium2` + `Pillow`, zero `/Font`), and poison pills (`/Encrypt`, corrupt XRef, garbage). |
 
 ## Measured Empirical Constants (Fill During Prototyping)
 - Baseline 3-node `k3d` + Cilium RAM: `~1.55 GiB` (`server-0`: 708.6 MiB, `agent-0`: 422.2 MiB, `agent-1`: 392 MiB, `serverlb`: 31.39 MiB)

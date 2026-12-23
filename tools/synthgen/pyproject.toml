@@ -1,0 +1,26 @@
+[project]
+name = "synthgen"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "pillow>=10.4",
+    "pypdf>=5.0",
+    "pypdfium2>=4.30",
+    "reportlab>=4.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/synthgen"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
