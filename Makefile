@@ -1,4 +1,4 @@
-.PHONY: proto lint test-unit test-integration migrate-up migrate-down cluster-ram stop-all port-forward
+.PHONY: proto lint test-unit test-integration migrate-up migrate-down cluster-ram stop-all port-forward port-forward-obs
 
 GO_TEST_FLAGS := -race -count=1
 
@@ -35,4 +35,11 @@ port-forward:
 	@kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/postgres 5432:5432 & \
 	kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/minio 9000:9000 9001:9001 & \
 	kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/redpanda 9092:9092 & \
+	wait
+
+port-forward-obs:
+	@echo "Port-forwarding Grafana (3000), Prometheus (9091), Tempo (3200)..."
+	@kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/grafana 3000:3000 & \
+	kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/prometheus 9091:9090 & \
+	kubectl --kubeconfig infra/tofu/cluster/.kubeconfig -n riftplane port-forward svc/tempo 3200:3200 & \
 	wait
