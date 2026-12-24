@@ -34,6 +34,16 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 
+	shutdownTracing, err := telemetry.InitTracing(ctx, "gateway")
+	if err != nil {
+		log.Fatalf("init tracing: %v", err)
+	}
+	defer func() {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(shutCtx)
+	}()
+
 	listenAddr := envOr("GRPC_ADDR", ":50051")
 	httpAddr := envOr("HTTP_ADDR", ":8080")
 	pgDSN := envOr("DATABASE_URL", "postgres://riftplane:riftplane@localhost:5432/riftplane?sslmode=disable")

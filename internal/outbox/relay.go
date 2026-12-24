@@ -10,7 +10,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/r3yc0n1c/riftplane/internal/telemetry"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -325,26 +328,42 @@ func (r *Relay) drainBatch(parentCtx context.Context) (int, error) {
 
 	records := make([]*kgo.Record, len(batch))
 	ids := make([]int64, len(batch))
+	spans := make([]trace.Span, len(batch))
+	tracer := otel.Tracer("relay")
 	for i, row := range batch {
 		ids[i] = row.id
+		parentCtx := telemetry.ExtractTraceparent(ctx, row.traceContext)
+		spanCtx, span := tracer.Start(parentCtx, "relay.publish_redpanda", trace.WithSpanKind(trace.SpanKindProducer))
+		spans[i] = span
+		tp := telemetry.InjectTraceparent(spanCtx)
+		if tp == "" {
+			tp = row.traceContext
+		}
 		records[i] = &kgo.Record{
 			Topic: row.topic,
 			Key:   []byte(row.partitionKey),
 			Value: row.payload,
 			Headers: []kgo.RecordHeader{
-				{Key: "traceparent", Value: []byte(row.traceContext)},
+				{Key: "traceparent", Value: []byte(tp)},
 				{Key: "x-attempt-epoch", Value: []byte(strconv.Itoa(row.attemptEpoch))},
 			},
 		}
 	}
 
-	if err := r.producer.ProduceSync(ctx, records...).FirstErr(); err != nil {
+	produceErr := r.producer.ProduceSync(ctx, records...).FirstErr()
+	for _, span := range spans {
+		if produceErr != nil {
+			span.RecordError(produceErr)
+		}
+		span.End()
+	}
+	if produceErr != nil {
 		if r.metrics != nil {
 			for _, row := range batch {
 				r.metrics.PublishErrorsTotal.WithLabelValues(row.topic).Inc()
 			}
 		}
-		return 0, fmt.Errorf("produce sync: %w", err)
+		return 0, fmt.Errorf("produce sync: %w", produceErr)
 	}
 
 	if _, err := tx.Exec(ctx, `

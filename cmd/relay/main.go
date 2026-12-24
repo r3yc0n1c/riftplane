@@ -15,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
+	"github.com/r3yc0n1c/riftplane/internal/telemetry"
 )
 
 func main() {
@@ -27,6 +28,17 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+
+	shutdownTracing, err := telemetry.InitTracing(ctx, "relay")
+	if err != nil {
+		logger.Error("init tracing failed", "err", err)
+		os.Exit(1)
+	}
+	defer func() {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTracing(shutCtx)
+	}()
 
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {

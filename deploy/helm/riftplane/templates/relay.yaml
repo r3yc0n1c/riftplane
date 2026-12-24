@@ -45,6 +45,8 @@ spec:
               value: "postgres://{{ .Values.postgres.user }}:{{ .Values.postgres.password }}@postgres:5432/{{ .Values.postgres.database }}?sslmode=disable"
             - name: REDPANDA_BROKERS
               value: "redpanda:9092"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "otel-collector:4317"
           ports:
             - containerPort: 8081
               name: http

@@ -58,6 +58,8 @@ spec:
               value: {{ .Values.minio.bucket | quote }}
             - name: MINIO_USE_SSL
               value: "false"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "otel-collector:4317"
           ports:
             - containerPort: 8080
               name: http

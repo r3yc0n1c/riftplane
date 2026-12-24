@@ -8,10 +8,12 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, Protocol
 
 from confluent_kafka import Consumer
+from opentelemetry import trace
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from riftplane.v1 import events_pb2
 
 from errors import PoisonPillError, TransientError
+from tracing import extract_traceparent, inject_traceparent
 
 BACKOFF_BASE_SECONDS: tuple[float, ...] = (0.2, 0.8, 3.2)
 
@@ -94,73 +96,85 @@ def process_message(
 
     max_retries = len(BACKOFF_BASE_SECONDS)
     attempt = 0
+    tracer = trace.get_tracer("worker")
+    parent_ctx = extract_traceparent(traceparent)
 
     try:
-        while True:
-            try:
-                pdf_bytes = fetch_fn(event.s3_uri, event.sha256)
-                result = extract_fn(pdf_bytes, event, headers)
-                if result.get("rerouted"):
+        with tracer.start_as_current_span("worker.process_document", context=parent_ctx):
+            active_traceparent = inject_traceparent() or traceparent
+            while True:
+                try:
+                    with tracer.start_as_current_span("minio.fetch"):
+                        pdf_bytes = fetch_fn(event.s3_uri, event.sha256)
+                    headers_with_trace = dict(headers)
+                    if active_traceparent:
+                        headers_with_trace["traceparent"] = active_traceparent
+                    with tracer.start_as_current_span("pdf.extract"):
+                        result = extract_fn(pdf_bytes, event, headers_with_trace)
+                    if result.get("rerouted"):
+                        consumer.commit(msg, asynchronous=False)
+                        WORKER_PROCESSED.labels(topic=topic, outcome="rerouted").inc()
+                        return "rerouted"
+                    with tracer.start_as_current_span("domain.validate"):
+                        violations = result.get("violation_codes", [])
+                    with tracer.start_as_current_span("postgres.upsert_result"):
+                        fenced = db.upsert_extraction_result(
+                            doc_id=event.doc_id,
+                            tenant_id=event.tenant_id,
+                            attempt_epoch=attempt_epoch,
+                            detected_type=result["detected_type"],
+                            extracted_json=result["extracted_json"],
+                            violation_codes=violations,
+                            parser_version=result.get("parser_version", "v1"),
+                            s3_uri=event.s3_uri,
+                            traceparent=active_traceparent,
+                        )
                     consumer.commit(msg, asynchronous=False)
-                    WORKER_PROCESSED.labels(topic=topic, outcome="rerouted").inc()
-                    return "rerouted"
-                fenced = db.upsert_extraction_result(
-                    doc_id=event.doc_id,
-                    tenant_id=event.tenant_id,
-                    attempt_epoch=attempt_epoch,
-                    detected_type=result["detected_type"],
-                    extracted_json=result["extracted_json"],
-                    violation_codes=result.get("violation_codes", []),
-                    parser_version=result.get("parser_version", "v1"),
-                    s3_uri=event.s3_uri,
-                    traceparent=traceparent,
-                )
-                consumer.commit(msg, asynchronous=False)
-                outcome = "fenced" if fenced else "committed"
-                WORKER_PROCESSED.labels(topic=topic, outcome=outcome).inc()
-                if not fenced:
-                    status = "NEEDS_REVIEW" if result.get("violation_codes") else "VALIDATED"
-                    WORKER_VALIDATION_OUTCOMES.labels(
-                        doc_type=result["detected_type"], status=status
-                    ).inc()
-                return outcome
-            except PoisonPillError as exc:
-                db.quarantine_document(
-                    doc_id=event.doc_id,
-                    tenant_id=event.tenant_id,
-                    attempt_epoch=attempt_epoch,
-                    failure_class="POISON_PILL",
-                    error_code=exc.code,
-                    error_reason=exc.message,
-                    source_topic=topic,
-                    s3_uri=event.s3_uri,
-                    traceparent=traceparent,
-                )
-                consumer.commit(msg, asynchronous=False)
-                WORKER_DLQ.labels(topic=topic, failure_class="POISON_PILL").inc()
-                WORKER_PROCESSED.labels(topic=topic, outcome="quarantined").inc()
-                return "quarantined"
-            except TransientError as exc:
-                if attempt >= max_retries:
+                    outcome = "fenced" if fenced else "committed"
+                    WORKER_PROCESSED.labels(topic=topic, outcome=outcome).inc()
+                    if not fenced:
+                        status = "NEEDS_REVIEW" if violations else "VALIDATED"
+                        WORKER_VALIDATION_OUTCOMES.labels(
+                            doc_type=result["detected_type"], status=status
+                        ).inc()
+                    return outcome
+                except PoisonPillError as exc:
                     db.quarantine_document(
                         doc_id=event.doc_id,
                         tenant_id=event.tenant_id,
                         attempt_epoch=attempt_epoch,
-                        failure_class="TRANSIENT_EXHAUSTED",
+                        failure_class="POISON_PILL",
                         error_code=exc.code,
                         error_reason=exc.message,
                         source_topic=topic,
                         s3_uri=event.s3_uri,
-                        traceparent=traceparent,
+                        traceparent=active_traceparent,
                     )
                     consumer.commit(msg, asynchronous=False)
-                    WORKER_DLQ.labels(topic=topic, failure_class="TRANSIENT_EXHAUSTED").inc()
+                    WORKER_DLQ.labels(topic=topic, failure_class="POISON_PILL").inc()
                     WORKER_PROCESSED.labels(topic=topic, outcome="quarantined").inc()
                     return "quarantined"
-                delay = BACKOFF_BASE_SECONDS[attempt] * rng_fn()
-                WORKER_RETRIES.labels(topic=topic).inc()
-                attempt += 1
-                sleep_fn(delay)
+                except TransientError as exc:
+                    if attempt >= max_retries:
+                        db.quarantine_document(
+                            doc_id=event.doc_id,
+                            tenant_id=event.tenant_id,
+                            attempt_epoch=attempt_epoch,
+                            failure_class="TRANSIENT_EXHAUSTED",
+                            error_code=exc.code,
+                            error_reason=exc.message,
+                            source_topic=topic,
+                            s3_uri=event.s3_uri,
+                            traceparent=active_traceparent,
+                        )
+                        consumer.commit(msg, asynchronous=False)
+                        WORKER_DLQ.labels(topic=topic, failure_class="TRANSIENT_EXHAUSTED").inc()
+                        WORKER_PROCESSED.labels(topic=topic, outcome="quarantined").inc()
+                        return "quarantined"
+                    delay = BACKOFF_BASE_SECONDS[attempt] * rng_fn()
+                    WORKER_RETRIES.labels(topic=topic).inc()
+                    attempt += 1
+                    sleep_fn(delay)
     finally:
         WORKER_DURATION.labels(topic=topic).observe(time.monotonic() - start)
 
