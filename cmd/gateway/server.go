@@ -13,6 +13,8 @@ import (
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
 	"github.com/r3yc0n1c/riftplane/internal/storage"
 	"github.com/r3yc0n1c/riftplane/internal/telemetry"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/otel"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/health"
@@ -85,7 +87,10 @@ func NewServer(limiter *aimd.Limiter, uploader Uploader, store DocumentStore) *S
 
 // NewGRPCServer builds a gRPC server with IngestionService, health.v1, and safe MaxRecvMsgSize.
 func NewGRPCServer(srv *Server) *grpc.Server {
-	gs := grpc.NewServer(grpc.MaxRecvMsgSize(MaxRecvMsgSize))
+	gs := grpc.NewServer(
+		grpc.StatsHandler(otelgrpc.NewServerHandler()),
+		grpc.MaxRecvMsgSize(MaxRecvMsgSize),
+	)
 	riftplanev1.RegisterIngestionServiceServer(gs, srv)
 
 	hs := health.NewServer()
@@ -162,7 +167,9 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 
 	outcomeCh := make(chan uploadOutcome, 1)
 	go func() {
-		res, upErr := s.uploader.Upload(uploadCtx, tenantID, docID.String(), s.now(), pr)
+		upSpanCtx, upSpan := otel.Tracer("gateway").Start(uploadCtx, "claimcheck.upload")
+		res, upErr := s.uploader.Upload(upSpanCtx, tenantID, docID.String(), s.now(), pr)
+		upSpan.End()
 		_ = pr.CloseWithError(upErr)
 		outcomeCh <- uploadOutcome{res: res, err: upErr}
 	}()
@@ -218,7 +225,8 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 	}
 
 	// 5. Commit atomically via outbox.Store; AIMD slot releases via defer with measured RTT.
-	res, err := s.store.CommitIngestedDocument(ctx, outbox.IngestRequest{
+	commitCtx, commitSpan := otel.Tracer("gateway").Start(ctx, "postgres.outbox_commit")
+	res, err := s.store.CommitIngestedDocument(commitCtx, outbox.IngestRequest{
 		DocID:          docID,
 		TenantID:       tenantID,
 		IdempotencyKey: idempotencyKey,
@@ -227,6 +235,7 @@ func (s *Server) IngestDocument(stream grpc.ClientStreamingServer[riftplanev1.In
 		S3URI:          outcome.res.S3URI,
 		Lane:           outcome.res.Lane,
 	})
+	commitSpan.End()
 	if err != nil {
 		releaseErr = err
 		s.recordRequest(tenantID, "none", codes.Internal.String(), start)

@@ -15,6 +15,8 @@ import (
 	"github.com/r3yc0n1c/riftplane/internal/outbox"
 	"github.com/r3yc0n1c/riftplane/internal/storage"
 	"github.com/r3yc0n1c/riftplane/internal/telemetry"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
 )
 
 type httpIngestResponse struct {
@@ -123,7 +125,9 @@ func NewHTTPHandler(srv *Server, metrics *telemetry.Metrics, readyCheck func(con
 
 		// 3. Stream PDF bytes through the shared ClaimCheckUploader.
 		docID := uuid.New()
-		upRes, err := srv.uploader.Upload(ctx, tenantID, docID.String(), srv.now(), file)
+		upCtx, upSpan := otel.Tracer("gateway").Start(ctx, "claimcheck.upload")
+		upRes, err := srv.uploader.Upload(upCtx, tenantID, docID.String(), srv.now(), file)
+		upSpan.End()
 		if err != nil {
 			if errors.Is(err, storage.ErrNotPDF) || errors.Is(err, storage.ErrPayloadTooLarge) {
 				srv.recordRequest(tenantID, "none", strconv.Itoa(http.StatusBadRequest), start)
@@ -137,7 +141,8 @@ func NewHTTPHandler(srv *Server, metrics *telemetry.Metrics, readyCheck func(con
 		}
 
 		// 4. Commit atomically through the shared outbox.Store.
-		res, err := srv.store.CommitIngestedDocument(ctx, outbox.IngestRequest{
+		commitCtx, commitSpan := otel.Tracer("gateway").Start(ctx, "postgres.outbox_commit")
+		res, err := srv.store.CommitIngestedDocument(commitCtx, outbox.IngestRequest{
 			DocID:          docID,
 			TenantID:       tenantID,
 			IdempotencyKey: idempotencyKey,
@@ -146,6 +151,7 @@ func NewHTTPHandler(srv *Server, metrics *telemetry.Metrics, readyCheck func(con
 			S3URI:          upRes.S3URI,
 			Lane:           upRes.Lane,
 		})
+		commitSpan.End()
 		if err != nil {
 			releaseErr = err
 			srv.recordRequest(tenantID, "none", strconv.Itoa(http.StatusInternalServerError), start)
@@ -167,7 +173,7 @@ func NewHTTPHandler(srv *Server, metrics *telemetry.Metrics, readyCheck func(con
 		})
 	})
 
-	return mux
+	return otelhttp.NewHandler(mux, "gateway.http")
 }
 
 func parseDocType(raw string) riftplanev1.DocType {

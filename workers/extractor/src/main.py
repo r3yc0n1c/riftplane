@@ -17,6 +17,7 @@ from parsers.discom_bill import parse_discom_bill
 from parsers.gst_invoice import parse_gst_invoice
 from storage import fetch_and_verify
 from text_extractor import ProducerLike, extract_fast_pdf
+from tracing import init_tracing
 from validators.discom import validate_discom_bill
 from validators.gst import validate_gst_invoice
 
@@ -89,6 +90,7 @@ def main() -> int:
     metrics_port = int(os.environ.get("METRICS_PORT", "8081"))
 
     start_metrics_server(port=metrics_port)
+    shutdown_tracing = init_tracing(f"worker-{lane}")
     log.info("starting worker lane=%s topic=%s group=%s metrics_port=%d", lane, topic, group_id, metrics_port)
 
     consumer = create_kafka_consumer(brokers=brokers, group_id=group_id, topic=topic)
@@ -131,6 +133,7 @@ def main() -> int:
         consumer.close()
         if producer is not None:
             producer.flush(timeout=5.0)
+        shutdown_tracing()
     return 0
 
 
