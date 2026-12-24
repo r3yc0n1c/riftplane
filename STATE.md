@@ -1,7 +1,7 @@
 # RiftPlane — Project State
 
 - **Current Phase:** Phase 4
-- **Active Ticket:** `RP-401` (code & tests complete; live Tempo proof pending Argo CD sync / obs pods)
+- **Active Ticket:** `RP-402` (infra & Helm applied; Beyla 3/3 Running; live Prometheus scrape blocked by pre-existing `coredns` `ImagePullBackOff`)
 - **Last Verified Commit:** `none`
 
 ## Completed Tickets
