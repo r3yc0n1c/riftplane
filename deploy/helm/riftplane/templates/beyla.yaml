@@ -1,0 +1,131 @@
+{{- if .Values.observability.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: beyla
+  labels:
+    app: beyla
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: beyla
+  labels:
+    app: beyla
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "nodes", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets", "deployments"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: beyla
+  labels:
+    app: beyla
+subjects:
+  - kind: ServiceAccount
+    name: beyla
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: ClusterRole
+  name: beyla
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: beyla-config
+  labels:
+    app: beyla
+data:
+  config.yaml: |
+    discovery:
+      services:
+        - k8s_namespace: {{ .Release.Namespace }}
+          k8s_pod_labels:
+            app: "gateway"
+        - k8s_namespace: {{ .Release.Namespace }}
+          k8s_pod_labels:
+            app: "relay"
+    attributes:
+      kubernetes:
+        enable: true
+    prometheus_export:
+      port: 9090
+      path: /metrics
+    otel_traces_export:
+      endpoint: http://otel-collector.{{ .Release.Namespace }}.svc.cluster.local:4317
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: beyla
+  labels:
+    app: beyla
+spec:
+  selector:
+    matchLabels:
+      app: beyla
+  template:
+    metadata:
+      labels:
+        app: beyla
+    spec:
+      serviceAccountName: beyla
+      hostPID: true
+      containers:
+        - name: beyla
+          image: {{ .Values.observability.beyla.image }}
+          env:
+            - name: BEYLA_CONFIG_PATH
+              value: /etc/beyla/config.yaml
+            - name: BEYLA_OPEN_PORT
+              value: ""
+          ports:
+            - name: metrics
+              containerPort: 9090
+          # Minimal required eBPF capabilities (privileged: true only if k3d kernel mounts reject them)
+          securityContext:
+            runAsUser: 0
+            capabilities:
+              add:
+                - BPF
+                - PERFMON
+                - SYS_RESOURCE
+                - SYS_PTRACE
+                - NET_RAW
+                - SYS_ADMIN
+          resources:
+            {{- toYaml .Values.observability.beyla.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/beyla
+            - name: cgroup
+              mountPath: /sys/fs/cgroup
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: beyla-config
+        - name: cgroup
+          hostPath:
+            path: /sys/fs/cgroup
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: beyla
+  labels:
+    app: beyla
+spec:
+  selector:
+    app: beyla
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+{{- end }}

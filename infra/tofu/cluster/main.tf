@@ -115,4 +115,14 @@ resource "helm_release" "cilium" {
     name  = "ipam.operator.clusterPoolIPv4PodCIDRList[0]"
     value = "10.42.0.0/16"
   }
+
+  set {
+    name  = "prometheus.enabled"
+    value = "true"
+  }
+
+  set {
+    name  = "hubble.metrics.enabled"
+    value = "{dns,drop,tcp,flow,icmp,httpV2:exemplars=true;labelsContext=source_ip\\,source_namespace\\,source_workload\\,destination_ip\\,destination_namespace\\,destination_workload\\,traffic_direction}"
+  }
 }
