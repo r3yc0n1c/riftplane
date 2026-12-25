@@ -49,6 +49,7 @@ spec:
       containers:
         - name: otel-collector
           image: {{ .Values.observability.otelCollector.image }}
+          imagePullPolicy: IfNotPresent
           args: ["--config=/etc/otelcol/config.yaml"]
           env:
             - name: GOMEMLIMIT
@@ -137,6 +138,7 @@ spec:
       containers:
         - name: tempo
           image: {{ .Values.observability.tempo.image }}
+          imagePullPolicy: IfNotPresent
           args: ["-config.file=/etc/tempo/tempo.yaml"]
           ports:
             - name: http
@@ -246,6 +248,7 @@ spec:
       containers:
         - name: prometheus
           image: {{ .Values.observability.prometheus.image }}
+          imagePullPolicy: IfNotPresent
           args:
             - "--config.file=/etc/prometheus/prometheus.yml"
             - "--storage.tsdb.path=/prometheus"
@@ -342,6 +345,7 @@ spec:
       containers:
         - name: grafana
           image: {{ .Values.observability.grafana.image }}
+          imagePullPolicy: IfNotPresent
           env:
             - name: GF_SECURITY_ADMIN_USER
               value: {{ .Values.observability.grafana.adminUser | quote }}
@@ -367,12 +371,22 @@ spec:
           volumeMounts:
             - name: datasources
               mountPath: /etc/grafana/provisioning/datasources
+            - name: dashboards-provider
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards
             - name: data
               mountPath: /var/lib/grafana
       volumes:
         - name: datasources
           configMap:
             name: grafana-datasources
+        - name: dashboards-provider
+          configMap:
+            name: grafana-dashboards-provider
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards
         - name: data
           emptyDir: {}
 ---
