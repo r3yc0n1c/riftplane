@@ -154,3 +154,6 @@ observability:
       limits:
         cpu: 200m
         memory: 192Mi
+
+sloOperator:
+  enabled: false

@@ -1,0 +1,64 @@
+{{- if .Values.sloOperator.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: riftplane-slo-operator
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: riftplane-slo-operator
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: ["riftplane.io"]
+    resources: ["pipelineslos"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["riftplane.io"]
+    resources: ["pipelineslos/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: riftplane-slo-operator
+  namespace: {{ .Release.Namespace }}
+subjects:
+  - kind: ServiceAccount
+    name: riftplane-slo-operator
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: riftplane-slo-operator
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: riftplane-slo-operator-argocd
+  namespace: argocd
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["applications"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: riftplane-slo-operator-argocd
+  namespace: argocd
+subjects:
+  - kind: ServiceAccount
+    name: riftplane-slo-operator
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: riftplane-slo-operator-argocd
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
