@@ -1,10 +1,19 @@
-.PHONY: proto lint test-unit test-integration migrate-up migrate-down cluster-ram stop-all port-forward port-forward-obs
+.PHONY: proto manifests generate lint test-unit test-integration migrate-up migrate-down cluster-ram stop-all port-forward port-forward-obs
+
+CONTROLLER_GEN ?= go run sigs.k8s.io/controller-tools/cmd/controller-gen@latest
 
 GO_TEST_FLAGS := -race -count=1
 
 proto:
 	buf lint proto
 	buf generate proto
+
+generate:
+	$(CONTROLLER_GEN) object paths="./api/..."
+
+manifests:
+	$(CONTROLLER_GEN) crd paths="./api/..." output:crd:artifacts:config=deploy/helm/riftplane/crds
+	mv deploy/helm/riftplane/crds/riftplane.io_pipelineslos.yaml deploy/helm/riftplane/crds/pipelineslos.riftplane.io.yaml
 
 lint:
 	golangci-lint run ./...

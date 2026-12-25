@@ -1,0 +1,31 @@
+{{- if .Values.sloOperator.enabled }}
+apiVersion: riftplane.io/v1alpha1
+kind: PipelineSLO
+metadata:
+  name: riftplane-default
+  namespace: {{ .Release.Namespace }}
+spec:
+  availabilityTarget: "0.995"
+  fastLaneP99Ms: 1500
+  prometheusURL: http://prometheus:9090
+  evaluationIntervalSeconds: 30
+  argoAppRef:
+    name: riftplane-root
+    namespace: argocd
+  throttleConfigMapRef:
+    name: riftplane-tenant-throttles
+    namespace: {{ .Release.Namespace }}
+  burnRateWindows:
+    critical:
+      shortWindow: 5m
+      longWindow: 1h
+      burnRate: "14.4"
+    warning:
+      shortWindow: 30m
+      longWindow: 6h
+      burnRate: "6.0"
+  tenantThrottle:
+    minTrafficShare: "0.50"
+    maxInflight: 4
+    minSamples: 20
+{{- end }}
