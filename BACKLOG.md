@@ -39,7 +39,7 @@
 ## Phase 5: Go Kubernetes SLO Operator (`cmd/operator`)
 - [x] **RP-501** | `cmd/operator/` | Scaffold `kubebuilder` project with `PipelineSLO` CRD (`availabilityTarget`, `fastLaneP99Ms`, `argoAppName`, `burnRateWindows`, `tenantThrottleThreshold`). *Gate: CRD installs cleanly in `k3d`.*
 - [ ] **RP-502** | `cmd/operator/` | Prometheus multi-window, multi-burn-rate evaluator (14.4x over 5m/1h critical; 6x over 30m/6h warning) with mockable PromQL client. *Gate: unit tests cover breach, recovery, and noisy-data immunity.*
-- [ ] **RP-503** | `cmd/operator/` | Reconciler actions: patch Argo CD rollback / halt sync on critical burn; patch gateway `tenant-throttles` ConfigMap on noisy-tenant warning burn (with live fsnotify reload in gateway). *Gate: fake K8s client reconciler tests pass.*
+- [x] **RP-503** | `cmd/operator/` | Reconciler actions: patch Argo CD rollback / halt sync on critical burn; patch gateway `tenant-throttles` ConfigMap on noisy-tenant warning burn (with live fsnotify reload in gateway). *Gate: fake K8s client reconciler tests pass.*
 - [ ] **RP-504** | `tests/slo/` | Phase 5 Proof Gate: deploy intentionally broken worker image (40% transient error injection) and verify automated Argo CD rollback + recorded MTTR. *Gate: rollback triggers automatically without human input.*
 
 ## Phase 6: Chaos Game-Day Harness & ₹0 Showcase
