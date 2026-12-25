@@ -1,0 +1,407 @@
+{{- if .Values.observability.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-provider
+  labels:
+    app: grafana
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: riftplane
+        orgId: 1
+        folder: RiftPlane
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels:
+    app: grafana
+data:
+  01-edge-red-aimd.json: |-
+    {
+      "uid": "riftplane-edge-red-aimd",
+      "title": "01 - Edge RED & AIMD Control Loop",
+      "tags": ["riftplane", "gateway", "aimd", "red"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "10s",
+      "time": { "from": "now-1h", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Gateway RPS by Tenant, Lane & Code",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (tenant, lane, code) (rate(riftplane_gateway_requests_total[1m]))",
+              "legendFormat": "{{ "{{tenant}}" }} / {{ "{{lane}}" }} / {{ "{{code}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Gateway Latency (p50 / p95 / p99)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "histogram_quantile(0.50, sum by (le) (rate(riftplane_gateway_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "p50"
+            },
+            {
+              "refId": "B",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(riftplane_gateway_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "p95"
+            },
+            {
+              "refId": "C",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "histogram_quantile(0.99, sum by (le) (rate(riftplane_gateway_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "p99"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "AIMD Concurrency Limit vs Inflight",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "max(riftplane_aimd_limit)",
+              "legendFormat": "limit"
+            },
+            {
+              "refId": "B",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "max(riftplane_aimd_inflight)",
+              "legendFormat": "inflight"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "AIMD RTT Gradient (rtt_min / rtt_curr)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "avg(riftplane_aimd_rtt_gradient)",
+              "legendFormat": "rtt_gradient"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "429 Shed Rate by Tenant & Reason",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (tenant, reason) (rate(riftplane_aimd_shed_total[1m]))",
+              "legendFormat": "{{ "{{tenant}}" }} / {{ "{{reason}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Gateway RSS (process_resident_memory_bytes)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "process_resident_memory_bytes{job=\"gateway\"}",
+              "legendFormat": "{{ "{{instance}}" }}"
+            }
+          ]
+        }
+      ]
+    }
+  02-outbox-redpanda-dlq.json: |-
+    {
+      "uid": "riftplane-outbox-redpanda-dlq",
+      "title": "02 - Outbox, Redpanda Lag & DLQ",
+      "tags": ["riftplane", "outbox", "redpanda", "dlq", "workers"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "10s",
+      "time": { "from": "now-1h", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Outbox Unpublished Backlog Count",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "max(riftplane_outbox_unpublished_count)",
+              "legendFormat": "unpublished_count"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Outbox Oldest Unpublished Age (s)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "max(riftplane_outbox_oldest_unpublished_age_seconds)",
+              "legendFormat": "oldest_age_s"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Relay Publish Throughput & Errors by Topic",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (topic) (rate(riftplane_outbox_published_total[1m]))",
+              "legendFormat": "published {{ "{{topic}}" }}"
+            },
+            {
+              "refId": "B",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (topic) (rate(riftplane_outbox_publish_errors_total[1m]))",
+              "legendFormat": "errors {{ "{{topic}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Relay Batch Publish Duration (p95)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(riftplane_outbox_batch_duration_seconds_bucket[5m])))",
+              "legendFormat": "batch p95"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Worker Processed, NEEDS_REVIEW & DLQ Rates",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (topic, outcome) (rate(riftplane_worker_processed_total[1m]))",
+              "legendFormat": "processed {{ "{{topic}}" }}/{{ "{{outcome}}" }}"
+            },
+            {
+              "refId": "B",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (doc_type, status) (rate(riftplane_worker_validation_outcomes_total[1m]))",
+              "legendFormat": "validation {{ "{{doc_type}}" }}/{{ "{{status}}" }}"
+            },
+            {
+              "refId": "C",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (topic, failure_class) (rate(riftplane_worker_dlq_total[1m]))",
+              "legendFormat": "dlq {{ "{{topic}}" }}/{{ "{{failure_class}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Worker RSS (process_resident_memory_bytes)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "process_resident_memory_bytes{job=~\"worker-fast|worker-ocr|relay\"}",
+              "legendFormat": "{{ "{{job}}" }} / {{ "{{instance}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "Redpanda Topic Throughput (Produce / Consume bytes/s)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+          "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (redpanda_topic) (rate(redpanda_kafka_request_bytes_total[1m]))",
+              "legendFormat": "{{ "{{redpanda_topic}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "Redpanda Consumer Group Lag",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (redpanda_group, redpanda_topic) (redpanda_kafka_consumer_group_committed_offset)",
+              "legendFormat": "{{ "{{redpanda_group}}" }} / {{ "{{redpanda_topic}}" }}"
+            }
+          ]
+        }
+      ]
+    }
+  03-ebpf-kernel-telemetry.json: |-
+    {
+      "uid": "riftplane-ebpf-kernel-telemetry",
+      "title": "03 - eBPF Kernel Telemetry (Beyla & Hubble)",
+      "tags": ["riftplane", "ebpf", "beyla", "hubble", "chaos"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "10s",
+      "time": { "from": "now-1h", "to": "now" },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Beyla eBPF HTTP/gRPC Request Rate (RPS)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (service_name) (rate(http_server_request_duration_seconds_count[1m]))",
+              "legendFormat": "http {{ "{{service_name}}" }}"
+            },
+            {
+              "refId": "B",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (service_name) (rate(rpc_server_duration_seconds_count[1m]))",
+              "legendFormat": "grpc {{ "{{service_name}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Beyla eBPF HTTP/gRPC Latency (p95)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(http_server_request_duration_seconds_bucket[5m])))",
+              "legendFormat": "http p95 {{ "{{service_name}}" }}"
+            },
+            {
+              "refId": "B",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "histogram_quantile(0.95, sum by (le, service_name) (rate(rpc_server_duration_seconds_bucket[5m])))",
+              "legendFormat": "grpc p95 {{ "{{service_name}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Cilium Hubble L3/L4 Flow Rate",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (verdict, type) (rate(hubble_flows_processed_total[1m]))",
+              "legendFormat": "{{ "{{verdict}}" }} / {{ "{{type}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Cilium Hubble TCP Flags (SYN / RST / FIN)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (flag) (rate(hubble_tcp_flags_total[1m]))",
+              "legendFormat": "{{ "{{flag}}" }}"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Cilium Hubble Packet Drops (tc netem chaos)",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": { "type": "prometheus", "uid": "prometheus" },
+              "expr": "sum by (reason, protocol) (rate(hubble_drop_total[1m]))",
+              "legendFormat": "{{ "{{reason}}" }} / {{ "{{protocol}}" }}"
+            }
+          ]
+        }
+      ]
+    }
+{{- end }}
