@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log"
 	"net"
@@ -44,6 +45,10 @@ func main() {
 		_ = shutdownTracing(shutCtx)
 	}()
 
+	var throttleDir string
+	flag.StringVar(&throttleDir, "throttle-dir", envOr("THROTTLE_DIR", "/etc/riftplane/throttles"), "Directory containing tenants.json ConfigMap mount.")
+	flag.Parse()
+
 	listenAddr := envOr("GRPC_ADDR", ":50051")
 	httpAddr := envOr("HTTP_ADDR", ":8080")
 	pgDSN := envOr("DATABASE_URL", "postgres://riftplane:riftplane@localhost:5432/riftplane?sslmode=disable")
@@ -68,6 +73,16 @@ func main() {
 	}
 
 	limiter := aimd.NewLimiter()
+	if throttleDir != "" {
+		if info, err := os.Stat(throttleDir); err == nil && info.IsDir() {
+			tw := aimd.NewThrottleWatcher(throttleDir, limiter)
+			go func() {
+				if err := tw.Run(ctx); err != nil {
+					log.Printf("throttle watcher stopped: %v", err)
+				}
+			}()
+		}
+	}
 	uploader := storage.NewClaimCheckUploader(mc, minioBucket)
 	store := outbox.NewStore(pool)
 	srv := NewServer(limiter, uploader, store)
