@@ -99,6 +99,20 @@ func (l *Limiter) SetTenantCap(tenantID string, max int) {
 	l.tenantCaps[tenantID] = max
 }
 
+// SyncTenantCaps atomically replaces the per-tenant concurrency cap map.
+// Tenants absent from caps (or with value <= 0) are automatically unthrottled.
+func (l *Limiter) SyncTenantCaps(caps map[string]int) {
+	next := make(map[string]int, len(caps))
+	for tenantID, maxCap := range caps {
+		if maxCap > 0 {
+			next[tenantID] = maxCap
+		}
+	}
+	l.mu.Lock()
+	l.tenantCaps = next
+	l.mu.Unlock()
+}
+
 // Acquire attempts to admit a request for tenantID.
 // If admitted, ok is true and the caller must invoke release(err) upon completion.
 // If rejected, ok is false and retryAfter is jittered between 100ms and 500ms.

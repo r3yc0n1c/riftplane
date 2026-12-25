@@ -60,6 +60,8 @@ spec:
               value: "false"
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: "otel-collector:4317"
+            - name: THROTTLE_DIR
+              value: "/etc/riftplane/throttles"
           ports:
             - containerPort: 8080
               name: http
@@ -79,3 +81,12 @@ spec:
             periodSeconds: 10
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
+          volumeMounts:
+            - name: tenant-throttles
+              mountPath: /etc/riftplane/throttles
+              readOnly: true
+      volumes:
+        - name: tenant-throttles
+          configMap:
+            name: riftplane-tenant-throttles
+            optional: true
